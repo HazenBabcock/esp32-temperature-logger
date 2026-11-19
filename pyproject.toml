@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=77.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "esp32_temperature_logger"
+version = "2026.11.19"
+description = "Logs temperature, humidity and pressure from a BME280 on an ESP32-S3 over USB serial."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["pyserial"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.scripts]
+esp32-temperature-logger = "esp32_temperature_logger.cli:main"
+
+[tool.setuptools]
+packages = ["esp32_temperature_logger"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
