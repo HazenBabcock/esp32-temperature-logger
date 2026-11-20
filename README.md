@@ -73,7 +73,7 @@ One JSON object per line for each minute's reading, and `#`-prefixed status line
 # esp32-temperature-logger firmware 2026.11.19.2, device 98c3776161a0 (esp32-61a0)
 # BME280 found at 0x77
 {"uptime_ms": 1503, "temperature_c": 21.43, "relative_humidity_percent": 45.20, "pressure_hpa": 1009.81}
-# publish 2026-11-20T01:00:04Z sent 1 new readings in 1 message
+# publish 2026-11-20T01:00:04Z sent 1 new reading in 1 message
 ```
 
 `uptime_ms` is the time since boot, so a drop in uptime means the board reset. If the

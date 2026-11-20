@@ -151,7 +151,7 @@ data class PublishResult(val succeeded: Boolean, val description: String, val un
 private val utcTimestampPrefix = Regex("""^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) """)
 
 /**
- * Reads a publish result such as "2026-11-20T03:00:05Z sent 1 new readings in 1
+ * Reads a publish result such as "2026-11-20T03:00:05Z sent 1 new reading in 1
  * message". The timestamp is missing when the device's clock isn't set.
  */
 fun parsePublishResult(resultText: String): PublishResult {

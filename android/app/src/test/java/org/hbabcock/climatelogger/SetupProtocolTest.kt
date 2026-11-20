@@ -103,7 +103,7 @@ class SetupProtocolTest {
                 "clock 2026-11-20T03:12:00Z",
                 "stored readings 40, unsent 2, dropped since boot 0",
                 "next reading 2026-11-20T04:00:00Z",
-                "last publish 2026-11-20T03:00:05Z sent 1 new readings in 1 message",
+                "last publish 2026-11-20T03:00:05Z sent 1 new reading in 1 message",
                 "bluetooth setup open, client connected",
                 "ok",
             ),
@@ -114,7 +114,7 @@ class SetupProtocolTest {
         assertTrue(status.clockSet)
         assertEquals(40, status.storedReadingCount)
         assertEquals(2, status.unsentReadingCount)
-        assertEquals(PublishResult(true, "sent 1 new readings in 1 message", 1795143605), status.lastPublish)
+        assertEquals(PublishResult(true, "sent 1 new reading in 1 message", 1795143605), status.lastPublish)
 
         val freshStatus = parseDeviceStatus(listOf("device 98c3776161a0 (esp32-61a0), firmware 1", "clock not set", "last publish none since boot", "ok"))!!
         assertFalse(freshStatus.clockSet)

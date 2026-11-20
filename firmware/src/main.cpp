@@ -44,7 +44,7 @@
 
 namespace {
 
-constexpr char firmware_version[] = "2026.11.19.3";
+constexpr char firmware_version[] = "2026.11.19.4";
 constexpr uint8_t bme280_address = 0x77;
 constexpr uint32_t usb_reading_interval_ms = 60000;
 constexpr uint32_t sensor_retry_interval_ms = 5000;
@@ -106,6 +106,11 @@ std::string format_utc(uint32_t unix_time_s) {
   char formatted[24];
   strftime(formatted, sizeof(formatted), "%Y-%m-%dT%H:%M:%SZ", &utc_time);
   return formatted;
+}
+
+// "1 reading", "2 readings".
+std::string count_of(size_t count, const char* singular, const char* plural) {
+  return std::to_string(count) + " " + (count == 1 ? singular : plural);
 }
 
 void print_status(const std::string& message) {
@@ -276,8 +281,8 @@ std::string run_publish_cycle() {
   }
   const size_t newly_timestamped = reading_store.assign_times(static_cast<uint32_t>(time(nullptr)), uptime_s());
   if (newly_timestamped > 0) {
-    print_status("timestamped " + std::to_string(newly_timestamped) +
-                 " readings taken before the clock was set");
+    print_status("timestamped " + count_of(newly_timestamped, "reading", "readings") +
+                 " taken before the clock was set");
   }
 
   MessageIdentity identity;
@@ -320,9 +325,8 @@ std::string run_publish_cycle() {
   save_reading_store();
   turn_wifi_off();
 
-  const std::string sent_summary = "sent " + std::to_string(new_readings_sent) + " new readings in " +
-                                   std::to_string(messages_sent) +
-                                   (messages_sent == 1 ? " message" : " messages");
+  const std::string sent_summary = "sent " + count_of(new_readings_sent, "new reading", "new readings") + " in " +
+                                   count_of(messages_sent, "message", "messages");
   std::string result;
   if (failure.empty() && messages_sent == 0) {
     result = "nothing new to send";
@@ -415,7 +419,7 @@ void print_wifi_networks() {
   for (const ScannedNetwork& network : networks) {
     print_status(format_scanned_network(network));
   }
-  print_status(std::to_string(networks.size()) + " networks found");
+  print_status(count_of(networks.size(), "network", "networks") + " found");
 }
 
 void run_config_command(const std::string& arguments) {
