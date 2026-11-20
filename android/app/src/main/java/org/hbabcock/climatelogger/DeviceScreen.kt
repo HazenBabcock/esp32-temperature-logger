@@ -1,5 +1,8 @@
 package org.hbabcock.climatelogger
 
+import android.content.ClipData
+import android.os.Build
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -31,9 +34,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -42,6 +48,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 enum class ChartRange(val label: String, val spanS: Long?) {
     DAY("24 h", 86_400),
@@ -63,11 +70,14 @@ fun DeviceScreen(
     onRangeChange: (ChartRange) -> Unit,
     onRefresh: () -> Unit,
     onBluetoothSettings: () -> Unit,
+    onShareTopic: () -> Unit,
     onExport: () -> Unit,
     onRemove: () -> Unit,
     onBack: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     var confirmingRemove by remember { mutableStateOf(false) }
     var showTable by rememberSaveable { mutableStateOf(false) }
     var selectedReading by remember(readings) { mutableStateOf<Reading?>(null) }
@@ -90,6 +100,7 @@ fun DeviceScreen(
                             text = { Text("Device settings (Bluetooth)") },
                             onClick = { menuOpen = false; onBluetoothSettings() },
                         )
+                        DropdownMenuItem(text = { Text("Share topic link") }, onClick = { menuOpen = false; onShareTopic() })
                         DropdownMenuItem(text = { Text("Export CSV") }, onClick = { menuOpen = false; onExport() })
                         DropdownMenuItem(text = { Text("Remove device") }, onClick = { menuOpen = false; confirmingRemove = true })
                     }
@@ -153,7 +164,17 @@ fun DeviceScreen(
                         )
                     }
                 }
-                item { DeviceDetails(device) }
+                item {
+                    DeviceDetails(device) {
+                        scope.launch {
+                            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("ntfy topic link", topicLink(device.subscription))))
+                            // Android 13 and newer confirm a copy themselves.
+                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                                snackbarHostState.showSnackbar("Topic link copied")
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -184,7 +205,7 @@ private fun ReadingTableRow(time: String, values: List<String>, header: Boolean)
 }
 
 @Composable
-private fun DeviceDetails(device: Device) {
+private fun DeviceDetails(device: Device, onCopyTopicLink: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.padding(top = 8.dp)) {
         Text("Device", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
         val detailStyle = MaterialTheme.typography.bodySmall
@@ -193,6 +214,14 @@ private fun DeviceDetails(device: Device) {
         if (device.firmwareVersion.isNotEmpty()) Text("Firmware ${device.firmwareVersion}", style = detailStyle, color = detailColor)
         if (device.intervalS > 0) Text("A reading every ${device.intervalS / 60} min", style = detailStyle, color = detailColor)
         Text("${device.readingCount} readings on this phone", style = detailStyle, color = detailColor)
-        Text("Topic ${device.subscription.topic} on ${device.subscription.server}", style = detailStyle, color = detailColor)
+        // Tapping copies the link, to subscribe from a computer or another phone.
+        Column(
+            Modifier.fillMaxWidth()
+                .clickable(onClickLabel = "Copy topic link", onClick = onCopyTopicLink)
+                .padding(vertical = 6.dp),
+        ) {
+            Text(topicLink(device.subscription), style = detailStyle, color = MaterialTheme.colorScheme.primary)
+            Text("Tap to copy the topic link", style = detailStyle, color = detailColor)
+        }
     }
 }

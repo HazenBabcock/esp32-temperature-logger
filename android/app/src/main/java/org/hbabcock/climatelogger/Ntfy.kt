@@ -33,6 +33,9 @@ fun parseNtfyPollResponse(responseText: String): List<NtfyMessage> =
         }
     }.toList()
 
+/** The topic's address, such as https://ntfy.sh/esp32tl-..., for sharing or subscribing elsewhere. */
+fun topicLink(subscription: NtfySubscription): String = "${subscription.server}/${subscription.topic}"
+
 /** All cached messages after sinceMessageId, or all of them when it's null. */
 fun ntfyPollUrl(subscription: NtfySubscription, sinceMessageId: String?): String {
     // The charset-name overload: encode(String, Charset) needs API 33.

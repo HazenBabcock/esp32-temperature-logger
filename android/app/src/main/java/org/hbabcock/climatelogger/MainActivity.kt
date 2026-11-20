@@ -51,6 +51,7 @@ class MainActivity : ComponentActivity() {
                     refreshing = refreshing,
                     onRefresh = ::refresh,
                     onExportCsv = ::exportCsv,
+                    onShareTopicLink = ::shareTopicLink,
                 )
             }
         }
@@ -83,6 +84,19 @@ class MainActivity : ComponentActivity() {
                 refreshingState.value = false
             }
         }
+    }
+
+    /**
+     * Offers the device's topic link through the share sheet, which also has Copy. An
+     * access token, if the server needs one, isn't included.
+     */
+    private fun shareTopicLink(device: Device) {
+        val share = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, topicLink(device.subscription))
+            putExtra(Intent.EXTRA_TITLE, "${device.displayName} ntfy topic")
+        }
+        startActivity(Intent.createChooser(share, null))
     }
 
     /** Writes every reading the phone has for the device to a CSV file and offers to share it. */
@@ -118,6 +132,7 @@ private fun ClimateLoggerApp(
     refreshing: StateFlow<Boolean>,
     onRefresh: () -> Unit,
     onExportCsv: suspend (Device) -> String?,
+    onShareTopicLink: (Device) -> Unit,
 ) {
     val changes by repository.changes.collectAsState()
     val temperatureUnit by settings.temperatureUnit.collectAsState()
@@ -209,6 +224,7 @@ private fun ClimateLoggerApp(
                     bluetoothSetupForRowId = openDevice.rowId
                     bluetoothSetupOpen = true
                 },
+                onShareTopic = { onShareTopicLink(openDevice) },
                 onExport = {
                     scope.launch { onExportCsv(openDevice)?.let { problem -> snackbarHostState.showSnackbar(problem) } }
                 },

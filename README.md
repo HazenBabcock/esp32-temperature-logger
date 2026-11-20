@@ -87,17 +87,25 @@ serial port to themselves.
 
 ```bash
 esp32-temperature-logger-configure wifi
-esp32-temperature-logger-configure set ntfy_topic <topic>
-esp32-temperature-logger-configure status
+esp32-temperature-logger-configure new-topic
+esp32-temperature-logger-configure show
 ```
 
 - `wifi` asks for the network name and then the password, at a hidden prompt, so the
   password never lands in shell history. The ESP32 only sees 2.4 GHz networks.
-- Use a long random topic: on ntfy.sh anyone who knows a topic name can read it and
-  post to it. For example, `esp32tl-` followed by `python3 -c 'import secrets; print(secrets.token_hex(12))'`.
-- `show` lists the settings, `set` and `clear` change them, `token` sets an access
-  token for a self-hosted server, and `publish-now` takes an extra reading and
-  publishes at once.
+- `new-topic` gives the device a long random topic (`esp32tl-` and 24 hex digits)
+  and prints its link. Keep topics random: on ntfy.sh anyone who knows a topic can
+  read it and post to it. If the device already has a topic, `new-topic` refuses
+  unless given `--replace`, because phones following the old topic stop getting
+  readings. Move a phone over afterwards with the app's "Device settings
+  (Bluetooth)" and "Follow it as it is", which keeps its readings.
+- `show` lists the settings and the topic's link, `https://ntfy.sh/<topic>`, to
+  subscribe from the ntfy app, a browser or a script. The WiFi password and access
+  token show only as set or not set: the device never sends them back.
+- `set` and `clear` change settings, `set ntfy_topic <topic>` sets a topic you
+  choose, `token` sets an access token for a self-hosted server, `status` shows the
+  clock and the last publish, and `publish-now` takes an extra reading and publishes
+  at once.
 
 The settings are described in [docs/protocol.md](docs/protocol.md). The default
 server is `https://ntfy.sh`. Messages are posted at ntfy's lowest priority, so
@@ -188,6 +196,11 @@ JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./gradlew installDebug
   problem.
 - **CSV export:** each device's readings can be exported through the share sheet,
   with local timestamps and the temperature in both °C and °F.
+- **Topic link:** "Share topic link" in a device's menu sends its
+  `https://ntfy.sh/<topic>` link through the share sheet, which can also copy it, and
+  tapping the link at the bottom of the device screen copies it. Use it to follow the
+  device from another phone or a computer. An access token, if the server needs
+  one, isn't included.
 - **Units:** temperatures show in °F by default; switch to °C from the list's menu.
 - **Storage:** the phone keeps every reading until you remove the device, about
   0.33 MB per device per year at one reading an hour. Removing a device deletes its

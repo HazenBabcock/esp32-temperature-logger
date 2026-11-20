@@ -8,6 +8,7 @@ need the serial port to themselves.
 from __future__ import annotations
 
 import argparse
+import asyncio
 import sys
 import time
 
@@ -19,8 +20,8 @@ from esp32_temperature_logger.device_commands import (
     ReplyCollector,
     add_command_subparsers,
     device_command_lines,
-    print_reply,
     print_slow_reply_notice,
+    run_device_session,
 )
 from esp32_temperature_logger import device_commands
 
@@ -74,8 +75,11 @@ def main(argument_list: list[str] | None = None) -> int:
     try:
         command_lines = device_command_lines(arguments)
         with open_device_port(arguments.port) as port:
-            for command_line, timeout_seconds in command_lines:
-                print_reply(run_device_command(port, command_line, timeout_seconds))
+
+            async def run_command(command_line: str, timeout_seconds: float) -> list[str]:
+                return run_device_command(port, command_line, timeout_seconds)
+
+            asyncio.run(run_device_session(arguments, command_lines, run_command))
     except DeviceCommandError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

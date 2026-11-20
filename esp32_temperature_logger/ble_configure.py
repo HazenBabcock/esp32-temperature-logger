@@ -21,8 +21,8 @@ from esp32_temperature_logger.device_commands import (
     ReplyCollector,
     add_command_subparsers,
     device_command_lines,
-    print_reply,
     print_slow_reply_notice,
+    run_device_session,
 )
 
 service_uuid = "8788dac3-3ba1-49ad-8660-e74066c41361"
@@ -105,7 +105,12 @@ async def pair_if_needed(client) -> None:
         ) from error
 
 
-async def run_over_bluetooth(selector: str | None, scan_seconds: float, command_lines: list[tuple[str, float]]) -> None:
+async def run_over_bluetooth(
+    selector: str | None,
+    scan_seconds: float,
+    arguments: argparse.Namespace,
+    command_lines: list[tuple[str, float]],
+) -> None:
     from bleak import BleakClient
 
     device = await choose_device(selector, scan_seconds)
@@ -114,9 +119,12 @@ async def run_over_bluetooth(selector: str | None, scan_seconds: float, command_
     async with BleakClient(device) as client:
         await pair_if_needed(client)
         await client.start_notify(reply_characteristic_uuid, lambda _characteristic, data: received.put_nowait(bytes(data)))
-        for command_line, timeout_seconds in command_lines:
+
+        async def run_command(command_line: str, timeout_seconds: float) -> list[str]:
             await send_command(client, command_line)
-            print_reply(await receive_reply(received, timeout_seconds))
+            return await receive_reply(received, timeout_seconds)
+
+        await run_device_session(arguments, command_lines, run_command)
 
 
 async def print_scan(scan_seconds: float) -> None:
@@ -145,7 +153,7 @@ def main(argument_list: list[str] | None = None) -> int:
             asyncio.run(print_scan(arguments.scan_seconds))
         else:
             command_lines = device_command_lines(arguments)
-            asyncio.run(run_over_bluetooth(arguments.device, arguments.scan_seconds, command_lines))
+            asyncio.run(run_over_bluetooth(arguments.device, arguments.scan_seconds, arguments, command_lines))
     except DeviceCommandError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

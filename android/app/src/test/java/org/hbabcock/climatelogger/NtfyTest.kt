@@ -24,6 +24,7 @@ class NtfyTest {
     fun pollUrlStartsAfterTheLastMessageOrFromEverything() {
         val subscription = NtfySubscription("https://ntfy.sh", "esp32tl-abc")
         assertEquals("https://ntfy.sh/esp32tl-abc/json?poll=1&since=all", ntfyPollUrl(subscription, null))
+        assertEquals("https://ntfy.sh/esp32tl-abc", topicLink(subscription))
         assertEquals("https://ntfy.sh/esp32tl-abc/json?poll=1&since=Xb2", ntfyPollUrl(subscription, "Xb2"))
     }
 
