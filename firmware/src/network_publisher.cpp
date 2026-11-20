@@ -41,9 +41,52 @@ std::string describe_wifi_failure(wl_status_t status) {
   }
 }
 
+const char* security_name(wifi_auth_mode_t auth_mode) {
+  switch (auth_mode) {
+    case WIFI_AUTH_OPEN:
+      return "open";
+    case WIFI_AUTH_WEP:
+      return "WEP";
+    case WIFI_AUTH_WPA_PSK:
+      return "WPA";
+    case WIFI_AUTH_WPA2_PSK:
+      return "WPA2";
+    case WIFI_AUTH_WPA_WPA2_PSK:
+      return "WPA/WPA2";
+    case WIFI_AUTH_WPA3_PSK:
+      return "WPA3";
+    case WIFI_AUTH_WPA2_WPA3_PSK:
+      return "WPA2/WPA3";
+    case WIFI_AUTH_WPA2_ENTERPRISE:
+      return "WPA2-Enterprise";
+    case WIFI_AUTH_WPA3_ENTERPRISE:
+      return "WPA3-Enterprise";
+    case WIFI_AUTH_OWE:
+      return "OWE";
+    default:
+      return "other";
+  }
+}
+
 }  // namespace
 
 bool clock_is_set() { return time(nullptr) >= earliest_valid_unix_time_s; }
+
+std::vector<ScannedNetwork> scan_wifi_networks() {
+  WiFi.mode(WIFI_STA);
+  const int16_t network_count = WiFi.scanNetworks();
+  std::vector<ScannedNetwork> networks;
+  for (int16_t index = 0; index < network_count; ++index) {
+    ScannedNetwork network;
+    network.ssid = WiFi.SSID(index).c_str();
+    network.rssi_dbm = WiFi.RSSI(index);
+    network.security = security_name(WiFi.encryptionType(index));
+    networks.push_back(network);
+  }
+  WiFi.scanDelete();
+  turn_wifi_off();
+  return networks;
+}
 
 bool connect_wifi(const DeviceConfig& config, uint32_t timeout_ms, std::string& error_message) {
   if (!wifi_event_handler_installed) {

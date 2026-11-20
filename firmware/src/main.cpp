@@ -5,7 +5,10 @@
 // - Every reading_interval_s (on the hour by default) it stores a reading, joins WiFi,
 //   sets the clock by NTP, publishes unsent and recent readings to ntfy, then turns
 //   WiFi off again. The radio stays off between readings, away from the sensor.
-// - Settings are changed with commands on the USB serial port.
+// - Settings are changed with commands on the USB serial port, or the same commands
+//   over Bluetooth LE while the setup window is open: always while WiFi isn't set up,
+//   otherwise for 5 minutes after holding the Boot button for 2 seconds. The NeoPixel
+//   pulses blue while the window is open and stays blue while a client is connected.
 //
 // docs/protocol.md describes the message format, the commands and the settings.
 //
@@ -25,19 +28,23 @@
 #include <string>
 #include <vector>
 
+#include "ble_setup.h"
 #include "device_config.h"
+#include "line_assembler.h"
 #include "message_builder.h"
 #include "network_publisher.h"
 #include "reading_store.h"
+#include "setup_window.h"
 #include "storage.h"
+#include "wifi_scan_list.h"
 
-#ifndef PIN_I2C_POWER
-#error "PIN_I2C_POWER is not defined: this sketch expects the Adafruit Feather ESP32-S3 board variant"
+#if !defined(PIN_I2C_POWER) || !defined(PIN_NEOPIXEL) || !defined(NEOPIXEL_POWER)
+#error "This sketch expects the Adafruit Feather ESP32-S3 board variant"
 #endif
 
 namespace {
 
-constexpr char firmware_version[] = "2026.11.19.2";
+constexpr char firmware_version[] = "2026.11.19.3";
 constexpr uint8_t bme280_address = 0x77;
 constexpr uint32_t usb_reading_interval_ms = 60000;
 constexpr uint32_t sensor_retry_interval_ms = 5000;
@@ -45,6 +52,13 @@ constexpr uint32_t wifi_connect_timeout_ms = 20000;
 constexpr uint32_t clock_sync_timeout_ms = 10000;
 constexpr size_t max_messages_per_cycle = 4;
 constexpr size_t max_command_length = 256;
+constexpr uint32_t led_update_interval_ms = 40;
+constexpr uint32_t led_pulse_period_ms = 2000;
+constexpr uint8_t led_peak_brightness = 40;
+
+// Where status lines go: command replies return to the channel the command came in
+// on; everything else goes to USB.
+enum class ReplyChannel { usb, bluetooth };
 
 struct SensorValues {
   float temperature_c = 0;
@@ -66,7 +80,12 @@ bool publish_due_at_boot = false;
 uint32_t next_reading_unix_s = 0;    // the schedule once the clock is set; 0 = not yet worked out
 uint32_t next_reading_uptime_s = 0;  // the schedule until then; 0 = not yet worked out
 std::string last_publish_result = "none since boot";
-std::string command_line;
+ReplyChannel reply_channel = ReplyChannel::usb;
+LineAssembler usb_line_assembler(max_command_length);
+LineAssembler bluetooth_line_assembler(max_command_length);
+SetupWindow setup_window;
+bool setup_led_on = false;
+uint32_t last_led_update_ms = 0;
 
 uint64_t uptime_ms() { return static_cast<uint64_t>(esp_timer_get_time() / 1000); }
 uint32_t uptime_s() { return static_cast<uint32_t>(esp_timer_get_time() / 1000000); }
@@ -89,7 +108,14 @@ std::string format_utc(uint32_t unix_time_s) {
   return formatted;
 }
 
-void print_status(const std::string& message) { Serial.printf("# %s\n", message.c_str()); }
+void print_status(const std::string& message) {
+  const std::string line = "# " + message + "\n";
+  if (reply_channel == ReplyChannel::bluetooth) {
+    ble_setup::send_text(line);
+  } else {
+    Serial.print(line.c_str());
+  }
+}
 
 // ---- Sensor ----
 
@@ -110,12 +136,18 @@ bool start_sensor() {
   return true;
 }
 
+std::string bme280_address_text() {
+  char text[8];
+  snprintf(text, sizeof(text), "0x%02X", bme280_address);
+  return text;
+}
+
 void print_sensor_state() {
   if (sensor_ready) {
-    Serial.printf("# BME280 found at 0x%02X\n", bme280_address);
+    print_status("BME280 found at " + bme280_address_text());
   } else {
-    Serial.printf("# BME280 not found at 0x%02X, retrying every %lu ms\n", bme280_address,
-                  static_cast<unsigned long>(sensor_retry_interval_ms));
+    print_status("BME280 not found at " + bme280_address_text() + ", retrying every " +
+                 std::to_string(sensor_retry_interval_ms) + " ms");
   }
 }
 
@@ -129,8 +161,8 @@ void try_to_start_sensor() {
 }
 
 void mark_sensor_lost(const char* reason) {
-  Serial.printf("# BME280 lost (%s), retrying every %lu ms\n", reason,
-                static_cast<unsigned long>(sensor_retry_interval_ms));
+  print_status(std::string("BME280 lost (") + reason + "), retrying every " +
+               std::to_string(sensor_retry_interval_ms) + " ms");
   sensor_ready = false;
   last_sensor_attempt_ms = millis();
 }
@@ -172,14 +204,26 @@ void print_usb_reading() {
 
 // ---- Stored readings and publishing ----
 
+std::string describe_setup_window() {
+  if (!setup_window.is_open()) {
+    return "bluetooth setup closed (hold Boot for 2 s to open it)";
+  }
+  if (ble_setup::client_connected()) {
+    return "bluetooth setup open, client connected";
+  }
+  return config.wifi_configured() ? "bluetooth setup open, closes 5 minutes after the last connection"
+                                  : "bluetooth setup open until WiFi is set up";
+}
+
 void print_startup_summary() {
-  Serial.printf("# esp32-temperature-logger firmware %s, device %s (%s)\n", firmware_version, device_id.c_str(),
-                config.device_name.c_str());
+  print_status(std::string("esp32-temperature-logger firmware ") + firmware_version + ", device " + device_id +
+               " (" + config.device_name + ")");
   print_sensor_state();
   if (!config.publishing_configured()) {
     print_status(config.wifi_configured() ? "publishing off: ntfy_topic not set"
                                           : "publishing off: wifi_ssid not set");
   }
+  print_status(describe_setup_window());
 }
 
 void save_reading_store() {
@@ -342,7 +386,8 @@ void run_reading_schedule() {
 
 void print_status_report() {
   print_status("device " + device_id + " (" + config.device_name + "), firmware " + firmware_version);
-  print_status("uptime " + std::to_string(uptime_s()) + " s");
+  print_status("uptime " + std::to_string(uptime_s()) + " s, free heap " + std::to_string(ESP.getFreeHeap()) +
+               " bytes");
   if (clock_is_set()) {
     print_status("clock " + format_utc(static_cast<uint32_t>(time(nullptr))));
   } else {
@@ -362,6 +407,15 @@ void print_status_report() {
     print_status("next reading at uptime " + std::to_string(next_reading_uptime_s) + " s");
   }
   print_status("last publish " + last_publish_result);
+  print_status(describe_setup_window());
+}
+
+void print_wifi_networks() {
+  const std::vector<ScannedNetwork> networks = strongest_per_network(scan_wifi_networks());
+  for (const ScannedNetwork& network : networks) {
+    print_status(format_scanned_network(network));
+  }
+  print_status(std::to_string(networks.size()) + " networks found");
 }
 
 void run_config_command(const std::string& arguments) {
@@ -388,6 +442,8 @@ void run_config_command(const std::string& arguments) {
   config = updated_config;
   if (key == "reading_interval_s") {
     reset_schedule();
+  } else if (key == "device_name") {
+    ble_setup::set_device_name(config.device_name);
   }
   print_status(key + " " + config_value_for_display(config, key));
   print_status("ok");
@@ -398,7 +454,7 @@ void run_command(const std::string& line) {
   const std::string command = line.substr(0, command_end);
   const std::string arguments = command_end == std::string::npos ? "" : line.substr(command_end + 1);
   if (command == "help") {
-    print_status("commands: help | config | config <key> [value] | status | publish-now");
+    print_status("commands: help | config | config <key> [value] | status | wifi-scan | publish-now");
     print_status("settings: wifi_ssid wifi_password ntfy_server ntfy_topic ntfy_token device_name "
                  "reading_interval_s repeat_count");
     print_status("ok");
@@ -406,6 +462,9 @@ void run_command(const std::string& line) {
     run_config_command(arguments);
   } else if (command == "status") {
     print_status_report();
+    print_status("ok");
+  } else if (command == "wifi-scan") {
+    print_wifi_networks();
     print_status("ok");
   } else if (command == "publish-now") {
     take_stored_reading();
@@ -416,18 +475,119 @@ void run_command(const std::string& line) {
   }
 }
 
-void read_serial_commands() {
-  while (Serial.available() > 0) {
-    const int received = Serial.read();
-    if (received == '\n' || received == '\r') {
-      if (!command_line.empty()) {
-        run_command(command_line);
-        command_line.clear();
-      }
-    } else if (command_line.size() < max_command_length) {
-      command_line += static_cast<char>(received);
+void run_assembled_lines(const std::vector<AssembledLine>& lines) {
+  for (const AssembledLine& line : lines) {
+    if (line.too_long) {
+      print_status("error: command longer than " + std::to_string(max_command_length) + " bytes");
+    } else {
+      run_command(line.text);
     }
   }
+}
+
+void read_serial_commands() {
+  char received[64];
+  size_t received_count = 0;
+  while (Serial.available() > 0 && received_count < sizeof(received)) {
+    received[received_count++] = static_cast<char>(Serial.read());
+  }
+  if (received_count > 0) {
+    run_assembled_lines(usb_line_assembler.feed(received, received_count));
+  }
+}
+
+// The command and, for config, the key: never the value, which may be a password.
+std::string describe_command_for_log(const std::string& line) {
+  const size_t command_end = line.find(' ');
+  if (command_end == std::string::npos || line.compare(0, command_end, "config") != 0) {
+    return line.substr(0, command_end);
+  }
+  const size_t key_end = line.find(' ', command_end + 1);
+  return line.substr(0, key_end);
+}
+
+void read_bluetooth_commands() {
+  const std::string received = ble_setup::take_received_bytes();
+  if (received.empty()) {
+    return;
+  }
+  for (const AssembledLine& line : bluetooth_line_assembler.feed(received.data(), received.size())) {
+    print_status("bluetooth command: " + (line.too_long ? std::string("(too long)") : describe_command_for_log(line.text)));
+    reply_channel = ReplyChannel::bluetooth;
+    run_assembled_lines({line});
+    reply_channel = ReplyChannel::usb;
+  }
+}
+
+void report_bluetooth_events() {
+  ble_setup::Event event;
+  while (ble_setup::next_event(event)) {
+    const std::string peer = event.peer_address;
+    switch (event.type) {
+      case ble_setup::EventType::connected:
+        print_status("bluetooth connected: " + peer);
+        break;
+      case ble_setup::EventType::disconnected:
+        print_status("bluetooth disconnected: " + peer);
+        bluetooth_line_assembler.clear();
+        break;
+      case ble_setup::EventType::paired:
+        print_status("bluetooth link encrypted: " + peer);
+        break;
+      case ble_setup::EventType::pairing_failed:
+        print_status("bluetooth pairing failed: " + peer + " (status " + std::to_string(event.status) + ")");
+        break;
+    }
+  }
+}
+
+// ---- Setup window and LED ----
+
+void set_setup_led(uint8_t blue) {
+  if (!setup_led_on) {
+    digitalWrite(NEOPIXEL_POWER, NEOPIXEL_POWER_ON);
+    setup_led_on = true;
+  }
+  rgbLedWrite(PIN_NEOPIXEL, 0, 0, blue);
+}
+
+void turn_setup_led_off() {
+  if (setup_led_on) {
+    rgbLedWrite(PIN_NEOPIXEL, 0, 0, 0);
+    digitalWrite(NEOPIXEL_POWER, !NEOPIXEL_POWER_ON);
+    setup_led_on = false;
+  }
+}
+
+void update_setup_led(uint32_t now_ms) {
+  if (!setup_window.is_open()) {
+    turn_setup_led_off();
+    return;
+  }
+  if (setup_led_on && now_ms - last_led_update_ms < led_update_interval_ms) {
+    return;
+  }
+  last_led_update_ms = now_ms;
+  if (ble_setup::client_connected()) {
+    set_setup_led(led_peak_brightness);
+    return;
+  }
+  // A triangle wave: dim to bright and back over led_pulse_period_ms.
+  const uint32_t half_period_ms = led_pulse_period_ms / 2;
+  const uint32_t phase_ms = now_ms % led_pulse_period_ms;
+  const uint32_t rise_ms = phase_ms < half_period_ms ? phase_ms : led_pulse_period_ms - phase_ms;
+  set_setup_led(static_cast<uint8_t>(2 + rise_ms * (led_peak_brightness - 2) / half_period_ms));
+}
+
+void update_setup_window(uint32_t now_ms) {
+  const bool boot_button_pressed = digitalRead(BOOT_PIN) == LOW;
+  const SetupWindow::Change change =
+      setup_window.update(now_ms, boot_button_pressed, !config.wifi_configured(), ble_setup::client_connected());
+  if (change != SetupWindow::Change::none) {
+    print_status(describe_setup_window());
+  }
+  ble_setup::update_advertising(setup_window.is_open());
+  update_setup_led(now_ms);
 }
 
 }  // namespace
@@ -442,6 +602,9 @@ void setup() {
   // normally turns it on, but don't depend on that.
   pinMode(PIN_I2C_POWER, OUTPUT);
   digitalWrite(PIN_I2C_POWER, HIGH);
+  pinMode(BOOT_PIN, INPUT_PULLUP);
+  pinMode(NEOPIXEL_POWER, OUTPUT);
+  digitalWrite(NEOPIXEL_POWER, !NEOPIXEL_POWER_ON);
   delay(10);
 
   device_id = read_device_id();
@@ -450,6 +613,8 @@ void setup() {
 
   Wire.begin();
   try_to_start_sensor();
+  ble_setup::begin(config.device_name);
+  update_setup_window(millis());
   print_startup_summary();
   publish_due_at_boot = config.publishing_configured();
 }
@@ -463,6 +628,9 @@ void loop() {
   host_was_connected = host_connected;
 
   read_serial_commands();
+  report_bluetooth_events();
+  read_bluetooth_commands();
+  update_setup_window(millis());
 
   const uint32_t now_ms = millis();
   if (!sensor_ready) {

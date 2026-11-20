@@ -10,6 +10,10 @@ Adafruit Feather ESP32-S3, in two ways at once:
   readings, and readings that failed to send are kept and sent later, so a receiver
   can fill gaps on its own. [docs/protocol.md](docs/protocol.md) has the details.
 
+- **Over Bluetooth LE:** the same setup commands as USB, available only while the
+  setup window is open: always on a new device, otherwise after holding its Boot
+  button for 2 seconds.
+
 An Android app that sets devices up over Bluetooth and plots their readings is
 planned.
 
@@ -33,7 +37,12 @@ pio run -t upload
 Once this firmware is on the board, `pio run -t upload` resets the board into its
 bootloader, flashes it and restarts it without any button presses. The Arduino core's
 USB serial port reboots into the bootloader on a 1200 baud touch or on esptool's
-reset sequence. Settings and stored readings are kept in flash across uploads.
+reset sequence. Settings, stored readings and Bluetooth bonds are kept in flash
+across uploads.
+
+`tinyuf2-partitions-4MB-one-app.csv` replaces the board's two 1408 KB app slots, which
+are only needed for over-the-air updates, with one 2816 KB slot. WiFi, TLS and
+Bluetooth together come to about 1.4 MB.
 
 The first flash, onto Adafruit's factory test sketch, needs the buttons because that
 sketch ignores the reset request. Hold **Boot**, press and release **Rst**, release
@@ -93,6 +102,41 @@ The settings are described in [docs/protocol.md](docs/protocol.md). The default
 server is `https://ntfy.sh`. Messages are posted at ntfy's lowest priority, so
 subscribing in the ntfy app doesn't buzz the phone every hour.
 
+### Setup over Bluetooth
+
+The same commands work over Bluetooth LE with `esp32-temperature-logger-ble`, which
+takes the same subcommands plus `scan`. Install it with
+`pip install -e '.[bluetooth]'`.
+
+The device accepts Bluetooth connections only while its setup window is open:
+
+- always, while WiFi isn't set up, so a new device needs no button press;
+- otherwise hold the **Boot** button for 2 seconds. The window stays open while a
+  client is connected and closes 5 minutes after the last connection ends.
+
+The NeoPixel pulses blue while the window is open.
+
+```bash
+esp32-temperature-logger-ble scan
+esp32-temperature-logger-ble wifi-scan
+esp32-temperature-logger-ble --device esp32-61a0 wifi
+```
+
+The links are encrypted, using "Just Works" pairing with bonding. On a Linux laptop,
+pair once by hand: BlueZ refuses pairing while no pairing agent is registered,
+because the adapter then isn't bondable. With the window open, run `bluetoothctl`
+and enter:
+
+```
+agent NoInputNoOutput
+default-agent
+pair <device address from scan>
+quit
+```
+
+After that the bond is remembered and the tool connects without pairing again.
+Android phones show their own pairing dialog instead.
+
 ## Host logger
 
 ```bash
@@ -135,8 +179,9 @@ The host logger and configure tool:
 ~/pyenv/esp32-logger/bin/pytest
 ```
 
-The firmware's settings validation, reading store and message builder, compiled for
-the laptop:
+The firmware's plain C++ parts, compiled for the laptop: settings validation, the
+reading store, the message builder, command line assembly, the setup window's timing
+and the WiFi scan list:
 
 ```bash
 cd firmware

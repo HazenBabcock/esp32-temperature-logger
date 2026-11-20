@@ -1,0 +1,10 @@
+# One 2816K app slot in place of the two 1408K OTA slots (this firmware has no OTA),
+# so WiFi, TLS and Bluetooth fit. nvs, otadata, uf2 and ffat keep their offsets from
+# the board's tinyuf2-partitions-4MB.csv, so settings survive the change. The name
+# must start with "tinyuf2-partitions" for the build to keep the TinyUF2 bootloader.
+# Name,   Type, SubType, Offset,   Size,  Flags
+nvs,      data, nvs,     0x9000,   20K,
+otadata,  data, ota,     0xe000,   8K,
+ota_0,    app,  ota_0,   0x10000,  2816K,
+uf2,      app,  factory, 0x2d0000, 256K,
+ffat,     data, fat,     0x310000, 960K,

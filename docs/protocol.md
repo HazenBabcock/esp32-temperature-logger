@@ -65,25 +65,14 @@ Readings taken before the clock has ever been set are timestamped once NTP succe
 working back from the device's uptime. Only readings with a real timestamp are
 saved to flash.
 
-## USB serial
+## Commands
 
-The port runs at any baud rate, since it is the ESP32-S3's native USB. Lines end
-with `\n`.
-
-### Output
-
-- **Once a minute**, a JSON line for the laptop logger:
-  `{"uptime_ms": 60012, "temperature_c": 21.43, "relative_humidity_percent": 45.20, "pressure_hpa": 1009.81}`.
-  This is separate from the hourly ntfy readings.
-- **Status lines** start with `# `. The firmware version and sensor state are
-  printed at boot and again whenever a host opens the port. Publish results also
-  appear here.
-
-### Commands
-
-Commands are a single line. Every reply is one or more status lines and always ends
-with `# ok` or `# error: <reason>`. The once-a-minute JSON lines can be interleaved
-with a reply.
+The device takes the same text commands over USB serial and over Bluetooth LE. A
+command is one line of at most 256 bytes; anything longer is rejected whole, never
+run cut short. Every reply is one or more status lines starting with `# ` and always
+ends with `# ok` or `# error: <reason>`. The device runs commands only between
+publish cycles, so a reply can take a minute or more if a publish or WiFi scan is
+running.
 
 | command | effect |
 | --- | --- |
@@ -91,10 +80,60 @@ with a reply.
 | `config` | show the settings. The WiFi password and ntfy token are shown only as `(set)` or `(not set)` |
 | `config <key> <value>` | set a setting, saved to flash at once. The value is everything after the first space after the key |
 | `config <key>` | clear a setting back to its default |
-| `status` | clock, stored and unsent reading counts, the last publish result |
+| `status` | clock, stored and unsent reading counts, the last publish result, the Bluetooth setup window |
+| `wifi-scan` | list the WiFi networks the device can see, one `# network <rssi dBm> <security> <name>` line each, strongest first. The name goes last because it may contain spaces. 2.4 GHz only |
 | `publish-now` | take an extra reading now and run a publish cycle |
 
-### Settings
+### USB serial
+
+The port runs at any baud rate, since it is the ESP32-S3's native USB. Lines end
+with `\n`.
+
+- **Once a minute**, a JSON line for the laptop logger:
+  `{"uptime_ms": 60012, "temperature_c": 21.43, "relative_humidity_percent": 45.20, "pressure_hpa": 1009.81}`.
+  This is separate from the hourly ntfy readings, and can be interleaved with a
+  command's reply.
+- **Status lines** start with `# `. The firmware version, sensor state and Bluetooth
+  setup window are printed at boot and again whenever a host opens the port. Publish
+  results and Bluetooth events also appear here. Commands that arrive over
+  Bluetooth are logged as the command and, for `config`, the key, never the value.
+
+### Bluetooth LE
+
+The device advertises only while its **setup window** is open:
+
+- always, while `wifi_ssid` isn't set, so a new device needs no button press;
+- otherwise from a 2-second hold of the **Boot** button until 5 minutes after the
+  later of the hold and the end of the last connection. The window stays open while
+  a client is connected.
+
+The NeoPixel pulses blue while the window is open, and is steady blue while a client
+is connected. One client can connect at a time.
+
+| | UUID |
+| --- | --- |
+| service (advertised) | `8788dac3-3ba1-49ad-8660-e74066c41361` |
+| command characteristic: write, with response | `b29be453-729e-4d29-be2c-31f255ad3687` |
+| reply characteristic: indicate (and read) | `b59034c3-4b5e-4b4a-9274-e3b213760ca9` |
+
+The advertisement carries the service UUID, and the scan response carries the
+`device_name`.
+
+- **Sending a command:** write the command line, UTF-8 with a trailing `\n`, to the
+  command characteristic. Split it into pieces of any size up to the link's MTU
+  minus 3 bytes; 20 bytes always fits. The device joins pieces at line endings.
+- **Replies:** subscribe to indications on the reply characteristic. The reply text
+  arrives in pieces of up to MTU minus 3 bytes, which don't line up with lines; join
+  them and split at `\n`. Only command replies come over Bluetooth, not the
+  once-a-minute readings.
+- **Security:** both characteristics need an encrypted link. The device has no
+  screen or keypad, so pairing is LE Secure Connections "Just Works" with bonding:
+  no PIN, and both sides remember the bond (the device keeps up to 3). This keeps
+  the WiFi password from anyone listening. It doesn't stop an active attacker who
+  connects first during a window you opened; the physical button press is what
+  limits that.
+
+## Settings
 
 | key | default | allowed values |
 | --- | --- | --- |
@@ -103,9 +142,9 @@ with a reply.
 | `ntfy_server` | `https://ntfy.sh` | starts with `https://` or `http://`, no trailing path |
 | `ntfy_topic` | empty: publishing off | 1-64 of `A-Z a-z 0-9 _ -` |
 | `ntfy_token` | empty | 0-128 bytes. It can't be read back |
-| `device_name` | `esp32-` + last 4 hex digits of `device_id` | 1-32 bytes |
+| `device_name` | `esp32-` + last 4 hex digits of `device_id` | 1-32 bytes, no control characters. Also the Bluetooth name |
 | `reading_interval_s` | `3600` | 60-86400, and it must divide 86400 |
 | `repeat_count` | `24` | 0-48 |
 
-The settings are stored in the ESP32's flash without encryption. Anyone with
-physical access to the board can read them.
+The settings and Bluetooth bonds are stored in the ESP32's flash without
+encryption. Anyone with physical access to the board can read them.

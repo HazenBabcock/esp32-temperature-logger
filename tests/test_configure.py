@@ -49,7 +49,7 @@ def test_missing_reply_times_out():
 
 
 def test_slow_reply_gives_one_notice(monkeypatch):
-    monkeypatch.setattr("esp32_temperature_logger.configure.slow_reply_notice_seconds", 0.05)
+    monkeypatch.setattr("esp32_temperature_logger.device_commands.slow_reply_notice_seconds", 0.05)
     notices = []
     port = FakeDevicePort({})
     with pytest.raises(DeviceCommandError):
