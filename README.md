@@ -22,8 +22,6 @@ any number of devices' ntfy topics, keeps their readings, and charts them.
 
 - Adafruit Feather ESP32-S3, 4 MB flash / 2 MB PSRAM (USB ID `239a:811b`).
 - BME280 breakout on the STEMMA QT port, I2C address 0x77.
-- The Feather's own MAX17048 battery gauge also answers on the bus, at 0x36. The
-  firmware doesn't read it.
 
 ## Firmware
 
