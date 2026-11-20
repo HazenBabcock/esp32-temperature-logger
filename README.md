@@ -156,7 +156,9 @@ JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./gradlew installDebug
   - Name, WiFi network and password. "Choose from the networks it sees" lists what
     the device's own scan finds; hidden networks aren't listed, so type their name.
     The password goes to the device over the encrypted link and isn't kept on the
-    phone; leave it blank to keep the saved one.
+    phone; leave it blank to keep the saved one. Passwords and access tokens show as
+    you type; the eye button hides them. The keyboard stays in password mode, so it
+    doesn't learn them.
   - Advanced: server, topic, access token, reading interval and repeats. A new device
     gets a random `esp32tl-` topic.
   - **Save and test** sends only the settings that changed, checking them against the

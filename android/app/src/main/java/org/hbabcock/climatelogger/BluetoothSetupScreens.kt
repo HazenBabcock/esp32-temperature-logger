@@ -61,7 +61,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -128,7 +127,7 @@ fun BluetoothScanScreen(expectedDeviceName: String?, onChoose: (FoundSetupDevice
         },
     ) { padding ->
         Column(
-            Modifier.padding(padding).then(screenPadding).verticalScroll(rememberScrollState()),
+            Modifier.padding(padding).keyboardAware(padding).then(screenPadding).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             when {
@@ -232,7 +231,7 @@ fun DeviceSetupScreen(controller: DeviceSetupController, onOpenDevice: (Long) ->
     ) { padding ->
         val scrollState = rememberScrollState()
         Column(
-            Modifier.padding(padding).then(screenPadding).verticalScroll(scrollState),
+            Modifier.padding(padding).keyboardAware(padding).then(screenPadding).verticalScroll(scrollState),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             when (state) {
@@ -462,14 +461,20 @@ private fun FormField(
     secret: Boolean = false,
     keyboardType: KeyboardType = KeyboardType.Text,
 ) {
+    var secretShown by remember { mutableStateOf(true) }
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(label) },
         isError = problem != null,
         supportingText = (problem ?: hint)?.let { text -> { Text(text) } },
+        trailingIcon = if (secret) {
+            { SecretVisibilityButton(secretShown) { secretShown = !secretShown } }
+        } else {
+            null
+        },
         singleLine = true,
-        visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+        visualTransformation = secretTransformation(shown = !secret || secretShown),
         keyboardOptions = KeyboardOptions(
             keyboardType = if (secret) KeyboardType.Password else keyboardType,
             imeAction = ImeAction.Next,

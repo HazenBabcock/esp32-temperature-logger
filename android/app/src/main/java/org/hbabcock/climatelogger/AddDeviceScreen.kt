@@ -28,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
@@ -44,6 +43,7 @@ fun AddDeviceScreen(
     var topicText by rememberSaveable { mutableStateOf("") }
     // Not saveable: a token shouldn't land in saved instance state.
     var tokenText by androidx.compose.runtime.remember { mutableStateOf("") }
+    var tokenShown by rememberSaveable { mutableStateOf(true) }
     var problem by rememberSaveable { mutableStateOf("") }
     var adding by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -74,7 +74,7 @@ fun AddDeviceScreen(
         },
     ) { padding ->
         Column(
-            Modifier.padding(padding).padding(16.dp).verticalScroll(rememberScrollState()),
+            Modifier.padding(padding).keyboardAware(padding).padding(16.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
@@ -118,8 +118,9 @@ fun AddDeviceScreen(
                 onValueChange = { tokenText = it },
                 label = { Text("Access token (optional)") },
                 supportingText = { Text("Only for a server that requires one") },
+                trailingIcon = { SecretVisibilityButton(tokenShown) { tokenShown = !tokenShown } },
                 singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
+                visualTransformation = secretTransformation(tokenShown),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                 modifier = Modifier.fillMaxWidth(),
             )
