@@ -15,6 +15,7 @@ test = ["pytest"]
 
 [project.scripts]
 esp32-temperature-logger = "esp32_temperature_logger.cli:main"
+esp32-temperature-logger-configure = "esp32_temperature_logger.configure:main"
 
 [tool.setuptools]
 packages = ["esp32_temperature_logger"]

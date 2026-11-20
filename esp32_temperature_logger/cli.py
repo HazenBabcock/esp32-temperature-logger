@@ -64,7 +64,7 @@ def log_status(daily_files: DailyFiles, timestamp: datetime.datetime, message: s
 
 def log_from_port(daily_files: DailyFiles, port_path: str, silence_warning_seconds: float) -> None:
     """Reads lines until the port fails. Raises serial.SerialException or OSError."""
-    with serial.Serial(port_path, baud_rate, timeout=read_timeout_seconds) as port:
+    with serial.Serial(port_path, baud_rate, timeout=read_timeout_seconds, exclusive=True) as port:
         log_status(daily_files, now(), f"logger connected to {port_path}")
         pending_bytes = b""
         last_data_time = time.monotonic()

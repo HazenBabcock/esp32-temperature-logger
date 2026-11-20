@@ -1,9 +1,17 @@
 # esp32-temperature-logger
 
 Logs temperature, relative humidity and air pressure from a Bosch BME280 on an
-Adafruit Feather ESP32-S3. The ESP32 takes one reading a minute and prints it on its
-USB serial port; a Python logger on the host timestamps each reading and writes it to
-one CSV file per day.
+Adafruit Feather ESP32-S3, in two ways at once:
+
+- **Over USB:** the ESP32 prints a reading every minute on its USB serial port, and a
+  Python logger on the host writes them to one CSV file per day.
+- **Over WiFi:** every hour the ESP32 joins WiFi, sets its clock by NTP and publishes
+  its readings to an [ntfy](https://ntfy.sh) topic. Each message repeats recent
+  readings, and readings that failed to send are kept and sent later, so a receiver
+  can fill gaps on its own. [docs/protocol.md](docs/protocol.md) has the details.
+
+An Android app that sets devices up over Bluetooth and plots their readings is
+planned.
 
 ## Hardware
 
@@ -25,7 +33,7 @@ pio run -t upload
 Once this firmware is on the board, `pio run -t upload` resets the board into its
 bootloader, flashes it and restarts it without any button presses. The Arduino core's
 USB serial port reboots into the bootloader on a 1200 baud touch or on esptool's
-reset sequence.
+reset sequence. Settings and stored readings are kept in flash across uploads.
 
 The first flash, onto Adafruit's factory test sketch, needs the buttons because that
 sketch ignores the reset request. Hold **Boot**, press and release **Rst**, release
@@ -43,22 +51,47 @@ bootloader after a button-entered flash, and pressing **Rst** works too.
 
 The sensor runs in forced mode with 1x oversampling and the IIR filter off. This is
 Bosch's suggested setting for weather monitoring: one conversion per reading, then the
-sensor sleeps, so self-heating is negligible. The pressure is the raw pressure where
-the sensor sits, not corrected to sea level.
+sensor sleeps, so self-heating is negligible. WiFi is on only for the few seconds of
+each hourly publish. The pressure is the raw pressure where the sensor sits, not
+corrected to sea level.
 
 ### Serial output
 
-One JSON object per line for each reading, and `#`-prefixed status lines:
+One JSON object per line for each minute's reading, and `#`-prefixed status lines:
 
 ```
-# esp32-temperature-logger firmware 2026.11.19, reading every 60000 ms
+# esp32-temperature-logger firmware 2026.11.19.2, device 98c3776161a0 (esp32-61a0)
 # BME280 found at 0x77
 {"uptime_ms": 1503, "temperature_c": 21.43, "relative_humidity_percent": 45.20, "pressure_hpa": 1009.81}
+# publish 2026-11-20T01:00:04Z sent 1 new readings in 1 message
 ```
 
-The board has no clock, so `uptime_ms` (time since boot) is the only time it reports.
-A drop in uptime means the board reset. If the sensor stops responding, the firmware
-prints a status line and retries every 5 s.
+`uptime_ms` is the time since boot, so a drop in uptime means the board reset. If the
+sensor stops responding, the firmware prints a status line and retries every 5 s.
+
+## Remote logging over ntfy
+
+Set the device up over USB with `esp32-temperature-logger-configure`, which is
+installed with the host logger below. Stop the logger first, because both need the
+serial port to themselves.
+
+```bash
+esp32-temperature-logger-configure wifi
+esp32-temperature-logger-configure set ntfy_topic <topic>
+esp32-temperature-logger-configure status
+```
+
+- `wifi` asks for the network name and then the password, at a hidden prompt, so the
+  password never lands in shell history. The ESP32 only sees 2.4 GHz networks.
+- Use a long random topic: on ntfy.sh anyone who knows a topic name can read it and
+  post to it. For example, `esp32tl-` followed by `python3 -c 'import secrets; print(secrets.token_hex(12))'`.
+- `show` lists the settings, `set` and `clear` change them, `token` sets an access
+  token for a self-hosted server, and `publish-now` takes an extra reading and
+  publishes at once.
+
+The settings are described in [docs/protocol.md](docs/protocol.md). The default
+server is `https://ntfy.sh`. Messages are posted at ntfy's lowest priority, so
+subscribing in the ntfy app doesn't buzz the phone every hour.
 
 ## Host logger
 
@@ -96,6 +129,16 @@ could not be parsed, and a warning if the port goes quiet for 3 minutes.
 
 ## Tests
 
+The host logger and configure tool:
+
 ```bash
 ~/pyenv/esp32-logger/bin/pytest
+```
+
+The firmware's settings validation, reading store and message builder, compiled for
+the laptop:
+
+```bash
+cd firmware
+pio test -e native
 ```
