@@ -1,7 +1,7 @@
 # esp32-temperature-logger
 
 Logs temperature, relative humidity and air pressure from a Bosch BME280 on an
-Adafruit Feather ESP32-S3, in two ways at once:
+Adafruit Feather ESP32-S3, and sends the readings out two ways at once:
 
 - **Over USB:** the ESP32 prints a reading every minute on its USB serial port, and a
   Python logger on the host writes them to one CSV file per day.
@@ -10,13 +10,13 @@ Adafruit Feather ESP32-S3, in two ways at once:
   readings, and readings that failed to send are kept and sent later, so a receiver
   can fill gaps on its own. [docs/protocol.md](docs/protocol.md) has the details.
 
-- **Over Bluetooth LE:** the same setup commands as USB, available only while the
-  setup window is open: always on a new device, otherwise after holding its Boot
-  button for 2 seconds.
+The device's settings (WiFi network, ntfy topic, name, reading interval) are changed
+with text commands, over USB from a computer or over Bluetooth LE from a computer or
+the phone app. Bluetooth works only while the device's setup window is open: always
+on a new device, otherwise after holding its Boot button for 2 seconds.
 
-- **On a phone:** Climate Logger, an Android app in `android/`, sets devices up over
-  Bluetooth, follows any number of devices' ntfy topics, keeps their readings, and
-  charts them.
+Climate Logger, an Android app in `android/`, sets devices up over Bluetooth, follows
+any number of devices' ntfy topics, keeps their readings, and charts them.
 
 ## Hardware
 
