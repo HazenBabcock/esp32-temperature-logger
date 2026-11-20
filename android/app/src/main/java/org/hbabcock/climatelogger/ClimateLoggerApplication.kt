@@ -20,11 +20,14 @@ class ClimateLoggerApplication : Application() {
         private set
     lateinit var settings: AppSettings
         private set
+    lateinit var setupController: DeviceSetupController
+        private set
 
     override fun onCreate() {
         super.onCreate()
         repository = ClimateRepository(ClimateDatabase(this), NtfyClient())
         settings = AppSettings(this)
+        setupController = DeviceSetupController(this, repository)
         scheduleBackgroundFetch()
     }
 

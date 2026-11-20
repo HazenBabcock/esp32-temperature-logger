@@ -62,6 +62,7 @@ fun DeviceScreen(
     snackbarHostState: SnackbarHostState,
     onRangeChange: (ChartRange) -> Unit,
     onRefresh: () -> Unit,
+    onBluetoothSettings: () -> Unit,
     onExport: () -> Unit,
     onRemove: () -> Unit,
     onBack: () -> Unit,
@@ -85,6 +86,10 @@ fun DeviceScreen(
                     IconButton(onClick = onRefresh) { Icon(AppIcons.refresh, contentDescription = "Refresh") }
                     IconButton(onClick = { menuOpen = true }) { Icon(AppIcons.more, contentDescription = "More") }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Device settings (Bluetooth)") },
+                            onClick = { menuOpen = false; onBluetoothSettings() },
+                        )
                         DropdownMenuItem(text = { Text("Export CSV") }, onClick = { menuOpen = false; onExport() })
                         DropdownMenuItem(text = { Text("Remove device") }, onClick = { menuOpen = false; confirmingRemove = true })
                     }

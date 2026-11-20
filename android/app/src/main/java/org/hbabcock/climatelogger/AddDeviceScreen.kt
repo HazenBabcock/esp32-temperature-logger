@@ -8,6 +8,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -35,6 +37,7 @@ import kotlinx.coroutines.launch
 fun AddDeviceScreen(
     onAdd: suspend (NtfySubscription, String) -> AddDeviceOutcome,
     onAdded: (AddDeviceOutcome.Added) -> Unit,
+    onSetUpOverBluetooth: () -> Unit,
     onBack: () -> Unit,
 ) {
     var serverText by rememberSaveable { mutableStateOf(DEFAULT_NTFY_SERVER) }
@@ -74,6 +77,21 @@ fun AddDeviceScreen(
             Modifier.padding(padding).padding(16.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Set up over Bluetooth", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "For a new device, or one whose WiFi or settings you want to change. The app gives it a topic and follows it.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Button(onClick = onSetUpOverBluetooth) {
+                        Icon(AppIcons.bluetooth, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
+                        Text("Find devices")
+                    }
+                }
+            }
+            Text("Or follow a topic", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
             Text(
                 "Enter the ntfy topic the device publishes to, or paste its whole link, such as https://ntfy.sh/your-topic.",
                 style = MaterialTheme.typography.bodyMedium,

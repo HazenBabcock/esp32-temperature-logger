@@ -101,6 +101,37 @@ class ClimateDatabase(context: Context) : SQLiteOpenHelper(context, "climate.db"
             if (cursor.moveToFirst()) cursor.toDevice() else null
         }
 
+    fun deviceBySubscription(subscription: NtfySubscription): Device? =
+        readableDatabase.rawQuery(
+            "$DEVICE_QUERY WHERE d.server = ? AND d.topic = ?",
+            arrayOf(subscription.server, subscription.topic),
+        ).use { cursor -> if (cursor.moveToFirst()) cursor.toDevice() else null }
+
+    /** The device with this device_id, as its messages gave it; the oldest if there are several. */
+    fun deviceByDeviceId(deviceId: String): Device? =
+        readableDatabase.rawQuery(
+            "$DEVICE_QUERY WHERE d.device_id = ? ORDER BY d.added_unix_time_s LIMIT 1",
+            arrayOf(deviceId),
+        ).use { cursor -> if (cursor.moveToFirst()) cursor.toDevice() else null }
+
+    /**
+     * Points a device at a new subscription or token. Its readings stay. A new topic
+     * is read from its start, since the old topic's message IDs mean nothing there.
+     */
+    fun updateSubscription(rowId: Long, subscription: NtfySubscription, token: String) {
+        val current = device(rowId) ?: return
+        val values = ContentValues().apply {
+            put("server", subscription.server)
+            put("topic", subscription.topic)
+            put("token", token)
+            if (current.subscription != subscription) {
+                putNull("last_message_id")
+                put("last_fetch_problem", "")
+            }
+        }
+        writableDatabase.update("devices", values, "row_id = ?", arrayOf(rowId.toString()))
+    }
+
     /** Readings at or after sinceUnixTimeS, oldest first. */
     fun readings(rowId: Long, sinceUnixTimeS: Long = 0): List<Reading> =
         readableDatabase.rawQuery(

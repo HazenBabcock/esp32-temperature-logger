@@ -47,6 +47,7 @@ class MainActivity : ComponentActivity() {
                 ClimateLoggerApp(
                     repository = climateApplication.repository,
                     settings = climateApplication.settings,
+                    setupController = climateApplication.setupController,
                     refreshing = refreshing,
                     onRefresh = ::refresh,
                     onExportCsv = ::exportCsv,
@@ -57,7 +58,19 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        climateApplication.setupController.appStarted()
         refresh()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        climateApplication.setupController.appStopped()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        // A rotation recreates the activity and keeps the connection; leaving the app doesn't.
+        if (isFinishing) climateApplication.setupController.close()
     }
 
     private fun refresh() {
@@ -101,6 +114,7 @@ class MainActivity : ComponentActivity() {
 private fun ClimateLoggerApp(
     repository: ClimateRepository,
     settings: AppSettings,
+    setupController: DeviceSetupController,
     refreshing: StateFlow<Boolean>,
     onRefresh: () -> Unit,
     onExportCsv: suspend (Device) -> String?,
@@ -119,6 +133,9 @@ private fun ClimateLoggerApp(
     }
     var openDeviceRowId by rememberSaveable { mutableLongStateOf(NO_DEVICE_OPEN) }
     var addingDevice by rememberSaveable { mutableStateOf(false) }
+    var bluetoothSetupOpen by rememberSaveable { mutableStateOf(false) }
+    // The device whose screen the setup started from, if any.
+    var bluetoothSetupForRowId by rememberSaveable { mutableLongStateOf(NO_DEVICE_OPEN) }
     var range by rememberSaveable { mutableStateOf(ChartRange.DAY) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -131,7 +148,34 @@ private fun ClimateLoggerApp(
         }
     }
 
+    fun leaveBluetoothSetup() {
+        setupController.close()
+        bluetoothSetupOpen = false
+        bluetoothSetupForRowId = NO_DEVICE_OPEN
+    }
+
     when {
+        bluetoothSetupOpen && setupController.state == SetupState.NotConnected -> {
+            BackHandler { leaveBluetoothSetup() }
+            val expectedDevice = loadedDevices.firstOrNull { it.rowId == bluetoothSetupForRowId }
+            BluetoothScanScreen(
+                expectedDeviceName = expectedDevice?.displayName,
+                onChoose = { found -> setupController.connect(found, expectedDevice) },
+                onBack = ::leaveBluetoothSetup,
+            )
+        }
+        bluetoothSetupOpen -> {
+            BackHandler { setupController.close() }
+            DeviceSetupScreen(
+                controller = setupController,
+                onOpenDevice = { rowId ->
+                    leaveBluetoothSetup()
+                    addingDevice = false
+                    openDeviceRowId = rowId
+                },
+                onBack = setupController::close,
+            )
+        }
         addingDevice -> {
             BackHandler { addingDevice = false }
             AddDeviceScreen(
@@ -140,6 +184,7 @@ private fun ClimateLoggerApp(
                     addingDevice = false
                     scope.launch { snackbarHostState.showSnackbar(describeAddedDevice(outcome.fetch)) }
                 },
+                onSetUpOverBluetooth = { bluetoothSetupOpen = true },
                 onBack = { addingDevice = false },
             )
         }
@@ -160,6 +205,10 @@ private fun ClimateLoggerApp(
                 snackbarHostState = snackbarHostState,
                 onRangeChange = { range = it },
                 onRefresh = onRefresh,
+                onBluetoothSettings = {
+                    bluetoothSetupForRowId = openDevice.rowId
+                    bluetoothSetupOpen = true
+                },
                 onExport = {
                     scope.launch { onExportCsv(openDevice)?.let { problem -> snackbarHostState.showSnackbar(problem) } }
                 },

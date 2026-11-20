@@ -83,7 +83,7 @@ fun DeviceListScreen(
             if (devices.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                     Text(
-                        "No devices yet. Add one with its ntfy topic.",
+                        "No devices yet. Add one: set it up over Bluetooth, or follow its ntfy topic.",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

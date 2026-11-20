@@ -14,9 +14,9 @@ Adafruit Feather ESP32-S3, in two ways at once:
   setup window is open: always on a new device, otherwise after holding its Boot
   button for 2 seconds.
 
-- **On a phone:** Climate Logger, an Android app in `android/`, follows any number
-  of devices' ntfy topics, keeps their readings, and charts them. Setting devices up
-  over Bluetooth from the app is planned.
+- **On a phone:** Climate Logger, an Android app in `android/`, sets devices up over
+  Bluetooth, follows any number of devices' ntfy topics, keeps their readings, and
+  charts them.
 
 ## Hardware
 
@@ -136,7 +136,7 @@ quit
 ```
 
 After that the bond is remembered and the tool connects without pairing again.
-Android phones show their own pairing dialog instead.
+Android phones show their own pairing dialog instead; see the app below.
 
 ## Android app: Climate Logger
 
@@ -148,9 +148,30 @@ cd android
 JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./gradlew installDebug
 ```
 
-- **Adding a device:** enter its ntfy topic, or paste the whole topic link, plus an
-  access token if the server needs one. The app fetches once to check before adding
-  it. Only `https://` servers are supported.
+- **Setting a device up over Bluetooth:** Add device, then Find devices. A new device
+  shows up by itself; for one that's already set up, hold its Boot button for 2
+  seconds first. The device screen's menu has the same thing as "Device settings
+  (Bluetooth)". The first connection shows Android's pairing dialog; tap Pair and
+  leave contact sharing off. The app then shows the device's status and a form:
+  - Name, WiFi network and password. "Choose from the networks it sees" lists what
+    the device's own scan finds; hidden networks aren't listed, so type their name.
+    The password goes to the device over the encrypted link and isn't kept on the
+    phone; leave it blank to keep the saved one.
+  - Advanced: server, topic, access token, reading interval and repeats. A new device
+    gets a random `esp32tl-` topic.
+  - **Save and test** sends only the settings that changed, checking them against the
+    device's rules first, then has the device take a reading and publish it, and
+    follows the device. Each step shows its result, including the device's reason if
+    the publish fails, such as a wrong WiFi password, so you can fix it and try again
+    while still connected.
+  - A device the phone follows under another topic is moved to the new topic, with
+    its readings kept. **Follow it as it is** follows an already-publishing device
+    without changing anything.
+  - The connection stays up through a rotation or a short trip to another app, and
+    closes after 3 minutes in the background so the device's setup window can close.
+- **Following a topic:** enter a device's ntfy topic, or paste the whole topic link,
+  plus an access token if the server needs one. The app fetches once to check before
+  adding it. Only `https://` servers are supported.
 - **Fetching:** the app fetches every device's new messages when it opens, on pull to
   refresh, and every 3 hours in the background (WorkManager, only with a network).
   Readings are kept in an SQLite database on the phone, one row per device and time,
@@ -166,6 +187,9 @@ JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./gradlew installDebug
 - **CSV export:** each device's readings can be exported through the share sheet,
   with local timestamps and the temperature in both °C and °F.
 - **Units:** temperatures show in °F by default; switch to °C from the list's menu.
+- **Storage:** the phone keeps every reading until you remove the device, about
+  0.33 MB per device per year at one reading an hour. Removing a device deletes its
+  readings from the phone; the device keeps publishing.
 
 Release builds are signed only if the four `climateLoggerRelease*` properties are in
 `~/.gradle/gradle.properties`; see `android/app/build.gradle.kts`.
@@ -221,8 +245,9 @@ cd firmware
 pio test -e native
 ```
 
-The Android app's message parsing, ntfy handling, chart scaling, display formatting
-and CSV export, on the JVM:
+The Android app's message parsing, ntfy handling, chart scaling, display formatting,
+CSV export, and the Bluetooth setup protocol (command pieces, reply assembly, reply
+parsing and the settings checks), on the JVM:
 
 ```bash
 cd android

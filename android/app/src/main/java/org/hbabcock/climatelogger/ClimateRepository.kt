@@ -25,6 +25,14 @@ sealed interface AddDeviceOutcome {
     data class Failed(val problem: String) : AddDeviceOutcome
 }
 
+enum class FollowChange { ADDED, MOVED, ALREADY_FOLLOWED }
+
+sealed interface FollowOutcome {
+    data class Following(val rowId: Long, val change: FollowChange, val fetch: FetchOutcome) : FollowOutcome
+
+    data class Failed(val problem: String) : FollowOutcome
+}
+
 /** Fetches ntfy's poll API over HTTPS. */
 class NtfyClient(private val timeoutMs: Int = 20_000) {
     /** Returns the response body. Throws IOException with a readable message. */
@@ -84,6 +92,48 @@ class ClimateRepository(private val database: ClimateDatabase, private val clien
         AddDeviceOutcome.Added(rowId, fetch)
     }
 
+    suspend fun deviceBySubscription(subscription: NtfySubscription): Device? =
+        withContext(Dispatchers.IO) { database.deviceBySubscription(subscription) }
+
+    suspend fun deviceByDeviceId(deviceId: String): Device? = withContext(Dispatchers.IO) { database.deviceByDeviceId(deviceId) }
+
+    /**
+     * Follows a device just set up over Bluetooth, then fetches its topic. A device
+     * the phone already follows under another topic or server is moved there, keeping
+     * its readings. A null token keeps whatever token the phone has for it.
+     */
+    suspend fun followDevice(subscription: NtfySubscription, token: String?, deviceId: String): FollowOutcome =
+        withContext(Dispatchers.IO) {
+            val outcome = fetchLock.withLock {
+                val sameTopic = database.deviceBySubscription(subscription)
+                val sameDevice = database.deviceByDeviceId(deviceId)
+                val rowId: Long
+                val change: FollowChange
+                when {
+                    sameTopic != null && sameTopic.deviceId.isNotEmpty() && sameTopic.deviceId != deviceId ->
+                        return@withLock FollowOutcome.Failed("Another device, ${sameTopic.displayName}, publishes to that topic")
+                    sameTopic != null -> {
+                        if (token != null && token != sameTopic.token) database.updateSubscription(sameTopic.rowId, subscription, token)
+                        rowId = sameTopic.rowId
+                        change = FollowChange.ALREADY_FOLLOWED
+                    }
+                    sameDevice != null -> {
+                        database.updateSubscription(sameDevice.rowId, subscription, token ?: sameDevice.token)
+                        rowId = sameDevice.rowId
+                        change = FollowChange.MOVED
+                    }
+                    else -> {
+                        rowId = database.addDevice(subscription, token.orEmpty(), now())
+                            ?: return@withLock FollowOutcome.Failed("Couldn't add the device")
+                        change = FollowChange.ADDED
+                    }
+                }
+                FollowOutcome.Following(rowId, change, fetchDevice(database.device(rowId)!!))
+            }
+            changeCount.value++
+            outcome
+        }
+
     suspend fun removeDevice(rowId: Long) {
         withContext(Dispatchers.IO) { database.removeDevice(rowId) }
         changeCount.value++
@@ -95,7 +145,10 @@ class ClimateRepository(private val database: ClimateDatabase, private val clien
         outcomes
     }
 
-    private suspend fun refreshDevice(device: Device): FetchOutcome = fetchLock.withLock {
+    private suspend fun refreshDevice(device: Device): FetchOutcome = fetchLock.withLock { fetchDevice(device) }
+
+    /** Call with fetchLock held. */
+    private fun fetchDevice(device: Device): FetchOutcome {
         val responseText = try {
             client.poll(device.subscription, device.token, device.lastMessageId)
         } catch (error: IOException) {
@@ -103,7 +156,7 @@ class ClimateRepository(private val database: ClimateDatabase, private val clien
             database.recordFetch(device.rowId, null, null, now(), problem)
             return FetchOutcome(0, 0, 0, problem)
         }
-        storeMessages(device, responseText)
+        return storeMessages(device, responseText)
     }
 
     private fun storeMessages(device: Device, responseText: String): FetchOutcome {
