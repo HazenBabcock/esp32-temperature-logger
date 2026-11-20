@@ -1,0 +1,144 @@
+package org.hbabcock.climatelogger
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** What one fetch of a device's topic found. */
+data class FetchOutcome(
+    val newReadingCount: Int,
+    val messageCount: Int,
+    val skippedMessageCount: Int,
+    val problem: String,
+)
+
+sealed interface AddDeviceOutcome {
+    data class Added(val rowId: Long, val fetch: FetchOutcome) : AddDeviceOutcome
+
+    data class Failed(val problem: String) : AddDeviceOutcome
+}
+
+/** Fetches ntfy's poll API over HTTPS. */
+class NtfyClient(private val timeoutMs: Int = 20_000) {
+    /** Returns the response body. Throws IOException with a readable message. */
+    fun poll(subscription: NtfySubscription, token: String, sinceMessageId: String?): String {
+        val connection = URL(ntfyPollUrl(subscription, sinceMessageId)).openConnection() as HttpURLConnection
+        try {
+            connection.connectTimeout = timeoutMs
+            connection.readTimeout = timeoutMs
+            if (token.isNotEmpty()) connection.setRequestProperty("Authorization", "Bearer $token")
+            val status = connection.responseCode
+            if (status != HttpURLConnection.HTTP_OK) {
+                throw IOException(
+                    when (status) {
+                        401, 403 -> "the server refused access (HTTP $status): check the token"
+                        404 -> "the server has no such topic (HTTP 404)"
+                        429 -> "the server is rate-limiting requests (HTTP 429)"
+                        else -> "the server answered HTTP $status"
+                    },
+                )
+            }
+            return connection.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            connection.disconnect()
+        }
+    }
+}
+
+/**
+ * The app's single source of readings: fetches devices' ntfy topics into the
+ * database. The UI watches [changes] and reloads when it ticks.
+ */
+class ClimateRepository(private val database: ClimateDatabase, private val client: NtfyClient) {
+    private val fetchLock = Mutex()
+    private val changeCount = MutableStateFlow(0L)
+    val changes: StateFlow<Long> = changeCount.asStateFlow()
+
+    private fun now(): Long = System.currentTimeMillis() / 1000
+
+    suspend fun devices(): List<Device> = withContext(Dispatchers.IO) { database.devices() }
+
+    suspend fun device(rowId: Long): Device? = withContext(Dispatchers.IO) { database.device(rowId) }
+
+    suspend fun readings(rowId: Long, sinceUnixTimeS: Long): List<Reading> =
+        withContext(Dispatchers.IO) { database.readings(rowId, sinceUnixTimeS) }
+
+    /** Fetches once before adding, so a wrong server, topic or token is caught here. */
+    suspend fun addDevice(subscription: NtfySubscription, token: String): AddDeviceOutcome = withContext(Dispatchers.IO) {
+        val responseText = try {
+            client.poll(subscription, token, null)
+        } catch (error: IOException) {
+            return@withContext AddDeviceOutcome.Failed("Couldn't fetch the topic: ${error.message ?: error.javaClass.simpleName}")
+        }
+        val rowId = database.addDevice(subscription, token, now())
+            ?: return@withContext AddDeviceOutcome.Failed("That topic is already in the list")
+        val fetch = fetchLock.withLock { storeMessages(database.device(rowId)!!, responseText) }
+        changeCount.value++
+        AddDeviceOutcome.Added(rowId, fetch)
+    }
+
+    suspend fun removeDevice(rowId: Long) {
+        withContext(Dispatchers.IO) { database.removeDevice(rowId) }
+        changeCount.value++
+    }
+
+    suspend fun refreshAll(): List<FetchOutcome> = withContext(Dispatchers.IO) {
+        val outcomes = database.devices().map { refreshDevice(it) }
+        changeCount.value++
+        outcomes
+    }
+
+    private suspend fun refreshDevice(device: Device): FetchOutcome = fetchLock.withLock {
+        val responseText = try {
+            client.poll(device.subscription, device.token, device.lastMessageId)
+        } catch (error: IOException) {
+            val problem = error.message ?: error.javaClass.simpleName
+            database.recordFetch(device.rowId, null, null, now(), problem)
+            return FetchOutcome(0, 0, 0, problem)
+        }
+        storeMessages(device, responseText)
+    }
+
+    private fun storeMessages(device: Device, responseText: String): FetchOutcome {
+        val messages = parseNtfyPollResponse(responseText)
+        var expectedDeviceId = device.deviceId
+        var newestDetails: DeviceDetails? = null
+        var newReadingCount = 0
+        var skippedMessageCount = 0
+        for (message in messages) {
+            val parsed = parseDeviceMessage(message.body)
+            if (parsed !is MessageParseResult.Parsed) {
+                skippedMessageCount++
+                continue
+            }
+            val deviceMessage = parsed.message
+            // One topic, one device: a second device on the same topic would mix histories.
+            if (expectedDeviceId.isNotEmpty() && deviceMessage.deviceId != expectedDeviceId) {
+                skippedMessageCount++
+                continue
+            }
+            expectedDeviceId = deviceMessage.deviceId
+            newReadingCount += database.insertReadings(device.rowId, deviceMessage.readings)
+            newestDetails = DeviceDetails(
+                deviceMessage.deviceId,
+                deviceMessage.deviceName,
+                deviceMessage.firmwareVersion,
+                deviceMessage.intervalS,
+            )
+        }
+        val problem = if (messages.isNotEmpty() && skippedMessageCount == messages.size) {
+            "no readable device messages on this topic"
+        } else {
+            ""
+        }
+        database.recordFetch(device.rowId, newestDetails, messages.lastOrNull()?.id, now(), problem)
+        return FetchOutcome(newReadingCount, messages.size, skippedMessageCount, problem)
+    }
+}

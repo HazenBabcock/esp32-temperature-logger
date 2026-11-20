@@ -14,8 +14,9 @@ Adafruit Feather ESP32-S3, in two ways at once:
   setup window is open: always on a new device, otherwise after holding its Boot
   button for 2 seconds.
 
-An Android app that sets devices up over Bluetooth and plots their readings is
-planned.
+- **On a phone:** Climate Logger, an Android app in `android/`, follows any number
+  of devices' ntfy topics, keeps their readings, and charts them. Setting devices up
+  over Bluetooth from the app is planned.
 
 ## Hardware
 
@@ -137,6 +138,38 @@ quit
 After that the bond is remembered and the tool connects without pairing again.
 Android phones show their own pairing dialog instead.
 
+## Android app: Climate Logger
+
+Kotlin and Jetpack Compose, Android 12 (API 31) and newer. Build and install a debug
+build on a phone connected over adb:
+
+```bash
+cd android
+JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./gradlew installDebug
+```
+
+- **Adding a device:** enter its ntfy topic, or paste the whole topic link, plus an
+  access token if the server needs one. The app fetches once to check before adding
+  it. Only `https://` servers are supported.
+- **Fetching:** the app fetches every device's new messages when it opens, on pull to
+  refresh, and every 3 hours in the background (WorkManager, only with a network).
+  Readings are kept in an SQLite database on the phone, one row per device and time,
+  so repeated readings are ignored. With 24 repeats per message and ntfy.sh keeping
+  messages for about 12 hours, no gap opens as long as the phone fetches at least
+  every 36 hours.
+- **Device screen:** temperature, humidity and pressure as three charts on one time
+  axis, with 24 hour, 7 day, 30 day and full ranges. Touch or drag to read the values
+  at a moment; the readings are also available as a table. Lines break where readings
+  are missing.
+- **Warnings:** the list flags a device that has missed two readings, and any fetch
+  problem.
+- **CSV export:** each device's readings can be exported through the share sheet,
+  with local timestamps and the temperature in both °C and °F.
+- **Units:** temperatures show in °F by default; switch to °C from the list's menu.
+
+Release builds are signed only if the four `climateLoggerRelease*` properties are in
+`~/.gradle/gradle.properties`; see `android/app/build.gradle.kts`.
+
 ## Host logger
 
 ```bash
@@ -186,4 +219,12 @@ and the WiFi scan list:
 ```bash
 cd firmware
 pio test -e native
+```
+
+The Android app's message parsing, ntfy handling, chart scaling, display formatting
+and CSV export, on the JVM:
+
+```bash
+cd android
+JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./gradlew testDebugUnitTest
 ```
