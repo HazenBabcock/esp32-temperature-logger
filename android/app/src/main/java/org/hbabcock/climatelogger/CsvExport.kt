@@ -1,6 +1,5 @@
 package org.hbabcock.climatelogger
 
-import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -14,7 +13,7 @@ fun readingsToCsv(readings: List<Reading>, zone: ZoneId): String {
     return buildString {
         append("timestamp,unix_time_s,temperature_c,temperature_f,relative_humidity_percent,pressure_hpa\n")
         for (reading in readings) {
-            append(timestampFormatter.format(Instant.ofEpochSecond(reading.unixTimeS)))
+            append(formatUnixTime(timestampFormatter, reading.unixTimeS).orEmpty())
             append(',').append(reading.unixTimeS)
             append(',').append(String.format(Locale.ROOT, "%.2f", reading.temperatureC))
             append(',').append(String.format(Locale.ROOT, "%.2f", TemperatureUnit.FAHRENHEIT.fromCelsius(reading.temperatureC)))

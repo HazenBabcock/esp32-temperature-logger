@@ -1,5 +1,8 @@
 package org.hbabcock.climatelogger
 
+import java.time.DateTimeException
+import java.time.Instant
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 enum class TemperatureUnit(val symbol: String) {
@@ -20,6 +23,17 @@ fun formatHumidity(relativeHumidityPercent: Double): String =
 
 fun formatPressure(pressureHpa: Double): String =
     String.format(Locale.getDefault(), "%.1f hPa", pressureHpa)
+
+/**
+ * A reading's time in formatter's pattern, or null for a time java.time can't
+ * represent, so a bad stored time shows as a placeholder instead of crashing the app.
+ */
+fun formatUnixTime(formatter: DateTimeFormatter, unixTimeS: Long): String? =
+    try {
+        formatter.format(Instant.ofEpochSecond(unixTimeS))
+    } catch (error: DateTimeException) {
+        null
+    }
 
 /** "just now", "12 min ago", "3 h ago", "2 days ago". */
 fun formatAge(ageS: Long): String = when {

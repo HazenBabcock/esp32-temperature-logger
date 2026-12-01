@@ -39,6 +39,16 @@ The request body, which becomes the ntfy message text, is one JSON object:
   (`device_id`, `unix_time_s`) and ignores repeats.
 - Any field a receiver doesn't recognise must be ignored, so fields can be added
   without a version change. Anything incompatible bumps the version in `format`.
+- `device_name` follows the setting's rules below (1-32 bytes, no control
+  characters), `firmware` is at most 32 bytes with no control characters, and
+  `interval_s` follows `reading_interval_s` (60-86400, dividing 86400).
+
+Anyone who knows a topic can post to it, so a receiver should accept only what the
+firmware can send. The Android app ignores a message that breaks the rules above,
+and skips a reading outside the BME280's range (-40 to 85 °C, 0-100 % RH, 300-1100
+hPa) or timed more than 5 minutes after ntfy received its message or more than 366
+days before. The device keeps at most 192 unsent readings, at most a day apart, so
+nothing it sends is older than that.
 
 ### Which readings a message carries
 

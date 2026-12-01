@@ -25,6 +25,12 @@ class CsvExportTest {
     }
 
     @Test
+    fun aTimeJavaCannotRepresentLeavesTheTimestampBlank() {
+        val csv = readingsToCsv(listOf(Reading(100_000_000_000_000_000, 20.0, 50.0, 1000.0)), ZoneId.of("UTC"))
+        assertEquals(",100000000000000000,20.00,68.00,50.00,1000.00", csv.lines()[1])
+    }
+
+    @Test
     fun fileNamesAreSafe() {
         assertEquals("Living-room-2026-11-19.csv", csvFileName("Living room", "2026-11-19"))
         assertEquals("device-2026-11-19.csv", csvFileName("?? //", "2026-11-19"))

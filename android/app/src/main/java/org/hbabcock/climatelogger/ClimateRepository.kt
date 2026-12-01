@@ -35,8 +35,8 @@ sealed interface FollowOutcome {
 
 /** Fetches ntfy's poll API over HTTPS. */
 class NtfyClient(private val timeoutMs: Int = 20_000) {
-    /** Returns the response body. Throws IOException with a readable message. */
-    fun poll(subscription: NtfySubscription, token: String, sinceMessageId: String?): String {
+    /** Returns the response's lines, within the size limits. Throws IOException with a readable message. */
+    fun poll(subscription: NtfySubscription, token: String, sinceMessageId: String?): PollLines {
         val connection = URL(ntfyPollUrl(subscription, sinceMessageId)).openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = timeoutMs
@@ -53,7 +53,9 @@ class NtfyClient(private val timeoutMs: Int = 20_000) {
                     },
                 )
             }
-            return connection.inputStream.bufferedReader().use { it.readText() }
+            return connection.inputStream.bufferedReader().use {
+                readBoundedLines(it, MAX_POLL_LINE_CHARS, MAX_POLL_RESPONSE_CHARS)
+            }
         } finally {
             connection.disconnect()
         }
@@ -80,14 +82,14 @@ class ClimateRepository(private val database: ClimateDatabase, private val clien
 
     /** Fetches once before adding, so a wrong server, topic or token is caught here. */
     suspend fun addDevice(subscription: NtfySubscription, token: String): AddDeviceOutcome = withContext(Dispatchers.IO) {
-        val responseText = try {
+        val response = try {
             client.poll(subscription, token, null)
         } catch (error: IOException) {
             return@withContext AddDeviceOutcome.Failed("Couldn't fetch the topic: ${error.message ?: error.javaClass.simpleName}")
         }
         val rowId = database.addDevice(subscription, token, now())
             ?: return@withContext AddDeviceOutcome.Failed("That topic is already in the list")
-        val fetch = fetchLock.withLock { storeMessages(database.device(rowId)!!, responseText) }
+        val fetch = fetchLock.withLock { storeMessages(database.device(rowId)!!, response) }
         changeCount.value++
         AddDeviceOutcome.Added(rowId, fetch)
     }
@@ -149,24 +151,25 @@ class ClimateRepository(private val database: ClimateDatabase, private val clien
 
     /** Call with fetchLock held. */
     private fun fetchDevice(device: Device): FetchOutcome {
-        val responseText = try {
+        val response = try {
             client.poll(device.subscription, device.token, device.lastMessageId)
         } catch (error: IOException) {
             val problem = error.message ?: error.javaClass.simpleName
             database.recordFetch(device.rowId, null, null, now(), problem)
             return FetchOutcome(0, 0, 0, problem)
         }
-        return storeMessages(device, responseText)
+        return storeMessages(device, response)
     }
 
-    private fun storeMessages(device: Device, responseText: String): FetchOutcome {
-        val messages = parseNtfyPollResponse(responseText)
+    private fun storeMessages(device: Device, response: PollLines): FetchOutcome {
+        val messages = parseNtfyPollResponse(response.lines)
         var expectedDeviceId = device.deviceId
         var newestDetails: DeviceDetails? = null
         var newReadingCount = 0
         var skippedMessageCount = 0
         for (message in messages) {
-            val parsed = parseDeviceMessage(message.body)
+            // ntfy stamps the time it received the message; a poster can't set it.
+            val parsed = parseDeviceMessage(message.body, message.receivedUnixTimeS.takeIf { it > 0 } ?: now())
             if (parsed !is MessageParseResult.Parsed) {
                 skippedMessageCount++
                 continue
@@ -186,10 +189,11 @@ class ClimateRepository(private val database: ClimateDatabase, private val clien
                 deviceMessage.intervalS,
             )
         }
-        val problem = if (messages.isNotEmpty() && skippedMessageCount == messages.size) {
-            "no readable device messages on this topic"
-        } else {
-            ""
+        val problem = when {
+            // The rest are read from where this fetch stopped, by the next one.
+            response.truncated -> "more messages than one fetch reads; the rest come with the next refresh"
+            messages.isNotEmpty() && skippedMessageCount == messages.size -> "no readable device messages on this topic"
+            else -> ""
         }
         database.recordFetch(device.rowId, newestDetails, messages.lastOrNull()?.id, now(), problem)
         return FetchOutcome(newReadingCount, messages.size, skippedMessageCount, problem)

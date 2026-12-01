@@ -186,6 +186,12 @@ JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./gradlew installDebug
   so repeated readings are ignored. With 24 repeats per message and ntfy.sh keeping
   messages for about 12 hours, no gap opens as long as the phone fetches at least
   every 36 hours.
+- **Untrusted messages:** anyone who knows a topic can post to it, so the app accepts
+  only what the firmware could send (the rules are in
+  [docs/protocol.md](docs/protocol.md)). A reading timed in the future or outside the
+  sensor's range is skipped, and one fetch reads at most about 4 MB, leaving the rest
+  for the next. Forged messages can't crash the app or claim future readings, but
+  someone with the topic can still post believable readings, so keep topics private.
 - **Device screen:** temperature, humidity and pressure as three charts on one time
   axis, with 24 hour, 7 day, 30 day and full ranges. Touch or drag to read the values
   at a moment; the readings are also available as a table. Lines break where readings

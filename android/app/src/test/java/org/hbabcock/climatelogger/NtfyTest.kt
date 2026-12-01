@@ -2,6 +2,8 @@ package org.hbabcock.climatelogger
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.io.Reader
+import java.io.StringReader
 
 class NtfyTest {
     @Test
@@ -16,8 +18,45 @@ class NtfyTest {
         """.trimIndent()
         assertEquals(
             listOf(NtfyMessage("Ty56rFwoF0qc", 1795134929, "{\"a\":1}"), NtfyMessage("Xb2", 1795138522, "second")),
-            parseNtfyPollResponse(response),
+            parseNtfyPollResponse(response.lines() + "[".repeat(100_000)),
         )
+    }
+
+    /** Hands out at most chunkSize characters per read, like a slow network stream. */
+    private class ChunkedReader(private val text: String, private val chunkSize: Int) : Reader() {
+        private var position = 0
+
+        override fun read(buffer: CharArray, offset: Int, length: Int): Int {
+            if (position >= text.length) return -1
+            val count = minOf(length, chunkSize, text.length - position)
+            text.toCharArray(buffer, offset, position, position + count)
+            position += count
+            return count
+        }
+
+        override fun close() {}
+    }
+
+    @Test
+    fun boundedLinesDropOverlongLines() {
+        assertEquals(
+            PollLines(listOf("abc", "", "xy", "end"), truncated = false),
+            readBoundedLines(StringReader("abc\n\nabcd\nxy\nend"), maxLineChars = 3, maxTotalChars = 1000),
+        )
+    }
+
+    @Test
+    fun boundedLinesStopAtTheTotalLimitWithWholeLinesOnly() {
+        // Read four characters at a time: "ab\nc", "d\nef", "gh\ni", then over the limit.
+        val lines = readBoundedLines(ChunkedReader("ab\ncd\nefgh\nij\n", 4), maxLineChars = 100, maxTotalChars = 10)
+        assertEquals(PollLines(listOf("ab", "cd", "efgh"), truncated = true), lines)
+    }
+
+    @Test
+    fun nestingDepthIgnoresBracketsInStrings() {
+        assertEquals(3, jsonNestingDepth("""{"a": [1, [2]], "b": "[[[[{{"}"""))
+        assertEquals(1, jsonNestingDepth("""{"a": "\"[[[", "b": "\\"}"""))
+        assertEquals(0, jsonNestingDepth("plain text"))
     }
 
     @Test

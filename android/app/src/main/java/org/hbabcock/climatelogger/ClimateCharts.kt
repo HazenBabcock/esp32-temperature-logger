@@ -40,7 +40,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -107,7 +106,7 @@ fun ReadingReadout(
             val timeText = when {
                 reading == null -> "No readings in this range"
                 isLatest -> "Latest, ${formatAge(nowUnixTimeS - reading.unixTimeS)}"
-                else -> timeFormatter.format(Instant.ofEpochSecond(reading.unixTimeS))
+                else -> formatUnixTime(timeFormatter, reading.unixTimeS) ?: "Invalid time"
             }
             Text(timeText, style = MaterialTheme.typography.labelLarge, color = colors.secondaryInk, modifier = Modifier.weight(1f))
             if (!isLatest && reading != null) {

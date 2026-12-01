@@ -44,7 +44,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -154,7 +153,7 @@ fun DeviceScreen(
                     item { ReadingTableRow("Time", Measure.entries.map { "${it.title}\n${it.unitLabel(temperatureUnit)}" }, header = true) }
                     items(readings.asReversed(), key = { it.unixTimeS }) { reading ->
                         ReadingTableRow(
-                            tableTimeFormatter.format(Instant.ofEpochSecond(reading.unixTimeS)),
+                            formatUnixTime(tableTimeFormatter, reading.unixTimeS) ?: "invalid time",
                             listOf(
                                 String.format(locale, "%.1f", temperatureUnit.fromCelsius(reading.temperatureC)),
                                 String.format(locale, "%.1f", reading.relativeHumidityPercent),
