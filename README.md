@@ -20,8 +20,10 @@ any number of devices' ntfy topics, keeps their readings, and charts them.
 
 ## Hardware
 
-- Adafruit Feather ESP32-S3, 4 MB flash / 2 MB PSRAM (USB ID `239a:811b`).
-- BME280 breakout on the STEMMA QT port, I2C address 0x77.
+- Adafruit Feather ESP32-S3, 4 MB flash / 2 MB PSRAM (Adafruit 5477, USB ID `239a:811b`).
+- BME280 breakout (Adafruit 2652) on the STEMMA QT port, I2C address 0x77.
+- A 3D-printed case. [cad/](cad/README.md) has the FreeCAD files, STLs to print and
+  the bill of materials.
 
 ## Firmware
 

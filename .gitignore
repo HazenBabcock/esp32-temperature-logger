@@ -2,3 +2,8 @@ firmware/.pio/
 __pycache__/
 *.egg-info/
 .pytest_cache/
+# FreeCAD backups, and McMaster-Carr's models, which can't be redistributed
+# (cad/README.md explains how to rebuild mcmaster.FCStd from them).
+*.FCBak
+cad/mcmaster.FCStd
+cad/mcmaster/
