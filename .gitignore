@@ -7,3 +7,5 @@ __pycache__/
 *.FCBak
 cad/mcmaster.FCStd
 cad/mcmaster/
+.venv/
+/build/

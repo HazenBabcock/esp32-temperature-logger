@@ -22,7 +22,7 @@ The request body, which becomes the ntfy message text, is one JSON object:
 ```json
 {
   "format": "esp32-temperature-logger/1",
-  "device_id": "98c3776161a0",
+  "device_id": "00005e005342",
   "device_name": "Living room",
   "firmware": "2026.11.19.2",
   "interval_s": 3600,

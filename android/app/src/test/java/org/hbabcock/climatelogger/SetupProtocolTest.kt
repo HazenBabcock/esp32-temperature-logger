@@ -20,7 +20,7 @@ class SetupProtocolTest {
         repeatCount = 24,
     )
 
-    private val newDeviceSettings = DeviceSettings("", false, "https://ntfy.sh", "", false, "esp32-61a0", 3600, 24)
+    private val newDeviceSettings = DeviceSettings("", false, "https://ntfy.sh", "", false, "esp32-5342", 3600, 24)
 
     private fun formFor(settings: DeviceSettings) = SettingsForm(
         deviceName = settings.deviceName,
@@ -98,7 +98,7 @@ class SetupProtocolTest {
     fun statusParses() {
         val status = parseDeviceStatus(
             listOf(
-                "device 98c3776161a0 (Bench (test)), firmware 2026.11.19.3",
+                "device 00005e005342 (Bench (test)), firmware 2026.11.19.3",
                 "uptime 5000 s, free heap 150000 bytes",
                 "clock 2026-11-20T03:12:00Z",
                 "stored readings 40, unsent 2, dropped since boot 0",
@@ -108,7 +108,7 @@ class SetupProtocolTest {
                 "ok",
             ),
         )!!
-        assertEquals("98c3776161a0", status.deviceId)
+        assertEquals("00005e005342", status.deviceId)
         assertEquals("Bench (test)", status.deviceName)
         assertEquals("2026.11.19.3", status.firmwareVersion)
         assertTrue(status.clockSet)
@@ -116,7 +116,7 @@ class SetupProtocolTest {
         assertEquals(2, status.unsentReadingCount)
         assertEquals(PublishResult(true, "sent 1 new reading in 1 message", 1795143605), status.lastPublish)
 
-        val freshStatus = parseDeviceStatus(listOf("device 98c3776161a0 (esp32-61a0), firmware 1", "clock not set", "last publish none since boot", "ok"))!!
+        val freshStatus = parseDeviceStatus(listOf("device 00005e005342 (esp32-5342), firmware 1", "clock not set", "last publish none since boot", "ok"))!!
         assertFalse(freshStatus.clockSet)
         assertNull(freshStatus.lastPublish)
         assertNull(parseDeviceStatus(listOf("ok")))

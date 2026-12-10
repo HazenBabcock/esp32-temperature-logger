@@ -9,7 +9,7 @@ class DeviceMessageTest {
     private val protocolExample = """
         {
           "format": "esp32-temperature-logger/1",
-          "device_id": "98c3776161a0",
+          "device_id": "00005e005342",
           "device_name": "Living room",
           "firmware": "2026.11.19.2",
           "interval_s": 3600,
@@ -51,7 +51,7 @@ class DeviceMessageTest {
     @Test
     fun protocolExampleParses() {
         val message = parsed(protocolExample)
-        assertEquals("98c3776161a0", message.deviceId)
+        assertEquals("00005e005342", message.deviceId)
         assertEquals("Living room", message.deviceName)
         assertEquals("2026.11.19.2", message.firmwareVersion)
         assertEquals(3600L, message.intervalS)
@@ -119,7 +119,7 @@ class DeviceMessageTest {
 
     @Test
     fun fieldsTheFirmwareCouldNotSendRejectTheMessage() {
-        assertEquals("bad device_id", rejectionReason(exampleWith("device_id", "\"98C3776161A0\"")))
+        assertEquals("bad device_id", rejectionReason(exampleWith("device_id", "\"00005E005342\"")))
         assertEquals("bad device_id", rejectionReason(exampleWith("device_id", "\"abc\"")))
         assertEquals("bad device_name", rejectionReason(exampleWith("device_name", "\"${"x".repeat(33)}\"")))
         assertEquals("bad device_name", rejectionReason(exampleWith("device_name", "\"${"é".repeat(17)}\"")))
@@ -143,7 +143,7 @@ class DeviceMessageTest {
             "unsupported format \"esp32-temperature-logger/2\"",
             rejectionReason(protocolExample.replace("logger/1", "logger/2")),
         )
-        assertEquals("no device_id", rejectionReason(protocolExample.replace("\"98c3776161a0\"", "\"\"")))
+        assertEquals("no device_id", rejectionReason(protocolExample.replace("\"00005e005342\"", "\"\"")))
         assertEquals("missing a required column", rejectionReason(protocolExample.replace("\"pressure_hpa\"", "\"p\"")))
         assertEquals("nested too deeply", rejectionReason("[".repeat(100_000)))
     }

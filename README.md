@@ -72,7 +72,7 @@ corrected to sea level.
 One JSON object per line for each minute's reading, and `#`-prefixed status lines:
 
 ```
-# esp32-temperature-logger firmware 2026.11.19.2, device 98c3776161a0 (esp32-61a0)
+# esp32-temperature-logger firmware 2026.11.19.2, device 00005e005342 (esp32-5342)
 # BME280 found at 0x77
 {"uptime_ms": 1503, "temperature_c": 21.43, "relative_humidity_percent": 45.20, "pressure_hpa": 1009.81}
 # publish 2026-11-20T01:00:04Z sent 1 new reading in 1 message
@@ -130,7 +130,7 @@ The NeoPixel pulses blue while the window is open.
 ```bash
 esp32-temperature-logger-ble scan
 esp32-temperature-logger-ble wifi-scan
-esp32-temperature-logger-ble --device esp32-61a0 wifi
+esp32-temperature-logger-ble --device esp32-5342 wifi
 ```
 
 The links are encrypted, using "Just Works" pairing with bonding. On a Linux laptop,
@@ -219,23 +219,25 @@ Release builds are signed only if the four `climateLoggerRelease*` properties ar
 
 ## Host logger
 
+From the repository's root folder:
+
 ```bash
-python3 -m venv ~/pyenv/esp32-logger
-~/pyenv/esp32-logger/bin/pip install -e '.[test]'
-~/pyenv/esp32-logger/bin/esp32-temperature-logger
+python3 -m venv .venv
+.venv/bin/pip install -e '.[test]'
+.venv/bin/esp32-temperature-logger
 ```
 
 By default the logger opens the port matching
 `/dev/serial/by-id/usb-Adafruit_Feather_ESP32-S3_*` and writes to
-`~/Data/misc/esp32-logger`. See `--help` for the options. Opening the port needs
+`~/esp32-logger`. See `--help` for the options, such as `--output-dir`. Opening the port needs
 membership of the `dialout` group. If the board is unplugged or resets, the logger
 records the disconnect and reopens the port when it comes back.
 
 Output, one folder per local date:
 
 ```
-~/Data/misc/esp32-logger/2026-11-19/readings.csv
-~/Data/misc/esp32-logger/2026-11-19/status.log
+~/esp32-logger/2026-11-19/readings.csv
+~/esp32-logger/2026-11-19/status.log
 ```
 
 `readings.csv` columns:
@@ -256,7 +258,7 @@ could not be parsed, and a warning if the port goes quiet for 3 minutes.
 The host logger and configure tool:
 
 ```bash
-~/pyenv/esp32-logger/bin/pytest
+.venv/bin/pytest
 ```
 
 The firmware's plain C++ parts, compiled for the laptop: settings validation, the
@@ -276,3 +278,10 @@ parsing and the settings checks), on the JVM:
 cd android
 JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./gradlew testDebugUnitTest
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE). The Adafruit board models in `cad/adafruit.FCStd` are
+Adafruit's, under their own MIT license in `cad/LICENSE-adafruit.txt`. McMaster-Carr's
+screw and nut models aren't included; [cad/README.md](cad/README.md) explains how to add
+them.

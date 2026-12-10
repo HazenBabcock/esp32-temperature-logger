@@ -10,7 +10,7 @@ namespace {
 
 MessageIdentity example_identity() {
   MessageIdentity identity;
-  identity.device_id = "98c3776161a0";
+  identity.device_id = "00005e005342";
   identity.device_name = "Living room";
   identity.firmware_version = "2026.11.19.2";
   identity.interval_s = 3600;
@@ -37,7 +37,7 @@ void test_message_matches_the_protocol_document() {
       example_identity(), {make_reading(1763600400, 20.58f, 52.61f, 1018.80f),
                            make_reading(1763604000, -3.5f, 100.0f, 990.0f)});
   TEST_ASSERT_EQUAL_STRING(
-      "{\"format\":\"esp32-temperature-logger/1\",\"device_id\":\"98c3776161a0\","
+      "{\"format\":\"esp32-temperature-logger/1\",\"device_id\":\"00005e005342\","
       "\"device_name\":\"Living room\",\"firmware\":\"2026.11.19.2\",\"interval_s\":3600,"
       "\"columns\":[\"unix_time_s\",\"temperature_c\",\"relative_humidity_percent\",\"pressure_hpa\"],"
       "\"readings\":[[1763600400,20.58,52.61,1018.80],[1763604000,-3.50,100.00,990.00]]}",

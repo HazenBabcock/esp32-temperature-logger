@@ -73,7 +73,7 @@ class FakeDevice:
     """Answers config commands like the firmware does, and records what was sent."""
 
     def __init__(self, topic: str, server: str = "https://ntfy.sh"):
-        self.settings = {"wifi_ssid": "Home", "ntfy_server": server, "ntfy_topic": topic, "device_name": "esp32-61a0"}
+        self.settings = {"wifi_ssid": "Home", "ntfy_server": server, "ntfy_topic": topic, "device_name": "esp32-5342"}
         self.sent: list[str] = []
 
     async def run_command(self, command_line: str, timeout_seconds: float) -> list[str]:

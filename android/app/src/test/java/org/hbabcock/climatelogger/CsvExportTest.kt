@@ -34,6 +34,6 @@ class CsvExportTest {
     fun fileNamesAreSafe() {
         assertEquals("Living-room-2026-11-19.csv", csvFileName("Living room", "2026-11-19"))
         assertEquals("device-2026-11-19.csv", csvFileName("?? //", "2026-11-19"))
-        assertEquals("esp32-61a0-2026-11-19.csv", csvFileName("esp32-61a0", "2026-11-19"))
+        assertEquals("esp32-5342-2026-11-19.csv", csvFileName("esp32-5342", "2026-11-19"))
     }
 }

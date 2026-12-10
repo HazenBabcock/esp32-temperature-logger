@@ -20,7 +20,7 @@ from esp32_temperature_logger.daily_files import DailyFiles
 from esp32_temperature_logger.readings import Reading, StatusMessage, UnparseableLine, parse_line
 
 default_port_pattern = "/dev/serial/by-id/usb-Adafruit_Feather_ESP32-S3_*"
-default_output_dir = pathlib.Path.home() / "Data" / "misc" / "esp32-logger"
+default_output_dir = pathlib.Path.home() / "esp32-logger"
 baud_rate = 115200  # Ignored by the ESP32-S3's native USB port, but pyserial needs one.
 read_timeout_seconds = 1.0
 

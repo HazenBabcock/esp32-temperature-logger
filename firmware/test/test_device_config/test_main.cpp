@@ -6,7 +6,7 @@
 
 namespace {
 
-const std::string device_id = "98c3776161a0";
+const std::string device_id = "00005e005342";
 
 // Returns the error message, or "" when the value was accepted.
 std::string try_to_set(DeviceConfig& config, const std::string& key, const std::string& value) {
@@ -25,7 +25,7 @@ void tearDown() {}
 
 void test_defaults() {
   const DeviceConfig config = default_config(device_id);
-  TEST_ASSERT_EQUAL_STRING("esp32-61a0", config.device_name.c_str());
+  TEST_ASSERT_EQUAL_STRING("esp32-5342", config.device_name.c_str());
   TEST_ASSERT_EQUAL_STRING("https://ntfy.sh", config.ntfy_server.c_str());
   TEST_ASSERT_EQUAL_UINT32(3600, config.reading_interval_s);
   TEST_ASSERT_EQUAL_UINT32(24, config.repeat_count);
@@ -87,7 +87,7 @@ void test_device_name_allows_utf8_but_not_control_characters() {
   TEST_ASSERT_NOT_EQUAL(0, try_to_set(config, "device_name", "tab\there").size());
   TEST_ASSERT_NOT_EQUAL(0, try_to_set(config, "device_name", std::string(33, 'x')).size());
   TEST_ASSERT_EQUAL_STRING("", try_to_set(config, "device_name", "").c_str());
-  TEST_ASSERT_EQUAL_STRING("esp32-61a0", config.device_name.c_str());
+  TEST_ASSERT_EQUAL_STRING("esp32-5342", config.device_name.c_str());
 }
 
 void test_secrets_are_never_displayed() {
