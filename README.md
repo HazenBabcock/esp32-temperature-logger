@@ -156,6 +156,8 @@ cd android
 JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./gradlew installDebug
 ```
 
+<img src="android/climate_logger_screenshot.png" alt="A device's screen in Climate Logger: the latest reading and 7 days of temperature, humidity and pressure charts" width="300" align="right">
+
 - **Setting a device up over Bluetooth:** Add device, then Find devices. A new device
   shows up by itself; for one that's already set up, hold its Boot button for 2
   seconds first. The device screen's menu has the same thing as "Device settings
