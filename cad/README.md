@@ -4,7 +4,10 @@ A 3D-printed two-part case for the Feather and the BME280, designed in FreeCAD 1
 The sensor sits at the far end from the Feather, under its own pair of slots. Four
 M2 screws go down through the top and the bottom into nuts recessed in the bottom.
 
-![The logger in its case, powered over USB-C](logger_case_photo.png)
+<p>
+  <img src="logger_case_photo.png" alt="The logger in its case, powered over USB-C" height="600">
+  <img src="logger_case_freecad.png" alt="The assembly in FreeCAD, with the case see-through to show the boards, screws and nuts" height="600">
+</p>
 
 ## Files
 
@@ -16,6 +19,7 @@ M2 screws go down through the top and the bottom into nuts recessed in the botto
 | `mcmaster_template.FCStd` | The screw and nut document with McMaster-Carr's geometry taken out (see [McMaster-Carr models](#mcmaster-carr-models)) |
 | `fill_mcmaster_parts.py` | Makes `mcmaster.FCStd` from the template and McMaster-Carr's STEP files |
 | `stl/` | The two parts to print, exported from `logger_case.FCStd` |
+| `logger_case_photo.png`, `logger_case_freecad.png` | The printed case, and the assembly in FreeCAD |
 
 ## Bill of materials
 
